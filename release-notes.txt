@@ -1,1 +1,1 @@
-Fixes the view button: one tap now changes the view, and the map keeps following.
+Setup has its categories and settings rows. Only Software Update does anything yet.

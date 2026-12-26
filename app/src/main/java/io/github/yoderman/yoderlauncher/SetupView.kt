@@ -11,17 +11,22 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Setup: so far only General, with Software Update and its steps. */
+/**
+ * Setup. Software Update works; switches and choices move but change nothing yet, and every other
+ * row that opens a page opens an empty one.
+ */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(context) {
     private enum class Step(val title: Int) {
         ROOT(R.string.menu_setup),
+        EMPTY(R.string.menu_setup), // Titled after the row that opened it.
         SOFTWARE(R.string.software_update),
         DETAIL(R.string.update_detail),
         TERMS(R.string.update_terms),
@@ -30,7 +35,90 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val bar = TitleBar(context, R.string.menu_setup) { leave() }
-    private val split = SplitView(context, listOf(Category(R.string.setup_general, R.drawable.ic_gear)), { open(Step.ROOT) }, ::back)
+    private sealed class Row(val label: Int) {
+        class Page(label: Int, val step: Step = Step.EMPTY) : Row(label)
+        class Pick(label: Int, val values: List<Int>, var chosen: Int = 0) : Row(label)
+        class Toggle(label: Int, var on: Boolean) : Row(label)
+    }
+
+    private class Section(val category: Category, val rows: List<Row>)
+
+    private val onOff = listOf(R.string.value_on, R.string.value_off)
+
+    private val sections = listOf(
+        Section(
+            Category(R.string.setup_general, R.drawable.ic_gear),
+            listOf(
+                Row.Page(R.string.row_clock),
+                Row.Pick(
+                    R.string.row_language,
+                    listOf(R.string.value_english, R.string.value_french, R.string.value_spanish),
+                ),
+                Row.Page(R.string.row_customize_home),
+                Row.Pick(
+                    R.string.row_theme,
+                    listOf(R.string.value_blue, R.string.value_amber, R.string.value_red, R.string.value_green),
+                ),
+                Row.Pick(
+                    R.string.row_units,
+                    listOf(R.string.value_kml, R.string.value_l100, R.string.value_mpg_us, R.string.value_mpg_imperial),
+                    chosen = 2,
+                ),
+                Row.Pick(R.string.row_temperature, listOf(R.string.value_celsius, R.string.value_fahrenheit)),
+                Row.Toggle(R.string.row_beep, on = true),
+                Row.Pick(R.string.row_keyboard, listOf(R.string.value_qwerty, R.string.value_qwertz, R.string.value_abc)),
+                Row.Toggle(R.string.row_animation, on = true),
+                Row.Page(R.string.software_update, Step.SOFTWARE),
+                Row.Page(R.string.row_permissions),
+            ),
+        ),
+        Section(
+            Category(R.string.setup_bluetooth, R.drawable.ic_bluetooth),
+            listOf(Row.Page(R.string.row_registered_device), Row.Page(R.string.row_add_device), Row.Page(R.string.row_remove_device)),
+        ),
+        Section(
+            Category(R.string.menu_audio, R.drawable.ic_music),
+            listOf(Row.Page(R.string.row_common), Row.Page(R.string.row_radio)),
+        ),
+        Section(
+            Category(R.string.menu_phone, R.drawable.ic_phone),
+            listOf(
+                Row.Page(R.string.row_connect_phone),
+                Row.Page(R.string.row_sounds),
+                Row.Page(R.string.row_notifications),
+                Row.Page(R.string.row_contacts),
+                Row.Page(R.string.row_messaging),
+            ),
+        ),
+        Section(
+            Category(R.string.setup_navigation, R.drawable.ic_pin),
+            listOf(
+                Row.Page(R.string.home_title),
+                Row.Page(R.string.row_favorites),
+                Row.Page(R.string.row_areas_to_avoid),
+                Row.Page(R.string.row_navigation_settings),
+            ),
+        ),
+        Section(
+            Category(R.string.setup_wifi, R.drawable.ic_wifi),
+            listOf(
+                Row.Toggle(R.string.row_hotspot, on = false),
+                Row.Pick(R.string.row_password, onOff),
+                Row.Page(R.string.row_how_to_connect),
+            ),
+        ),
+        Section(
+            Category(R.string.menu_apps, R.drawable.ic_apps),
+            listOf(Row.Pick(R.string.row_data_usage, onOff), Row.Toggle(R.string.row_usb_enhanced, on = false)),
+        ),
+    )
+
+    private var section = 0
+    private var unrolled: Row.Pick? = null // The choice list showing under its row.
+    private var emptyTitle = R.string.menu_setup
+    private var listScroll = 0
+
+    private val split: SplitView = SplitView(context, sections.map { it.category }, ::choose, ::back)
     private val installing = installScreen()
     private var step = Step.ROOT
     private var found: Release? = null
@@ -44,7 +132,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         addView(installing, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
         installing.visibility = GONE
-        split.select(0)
+        split.reset()
         Updater.onNotInstalled = { cancelled ->
             post {
                 installing.visibility = GONE
@@ -56,25 +144,33 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     /** Back to the top of Setup, unless an install is under way. */
     fun reset() {
-        if (installing.visibility != VISIBLE) open(Step.ROOT)
+        if (installing.visibility != VISIBLE) split.reset()
     }
 
     fun back() {
         when {
             installing.visibility == VISIBLE -> leave()
             step == Step.ROOT -> leave()
-            step == Step.SOFTWARE -> open(Step.ROOT)
+            step == Step.SOFTWARE || step == Step.EMPTY -> open(Step.ROOT, listScroll)
             else -> open(Step.SOFTWARE)
         }
     }
 
-    private fun open(next: Step) {
+    private fun choose(index: Int) {
+        if (installing.visibility == VISIBLE) return
+        section = index
+        unrolled = null
+        open(Step.ROOT)
+    }
+
+    private fun open(next: Step, at: Int = 0) {
         step = next
         dismiss()
-        bar.setTitle(next.title)
+        bar.setTitle(if (next == Step.EMPTY) emptyTitle else next.title)
         split.show(
             when (next) {
                 Step.ROOT -> list()
+                Step.EMPTY -> column()
                 Step.SOFTWARE -> software()
                 Step.DETAIL -> notes(button(R.string.update_ok) { open(Step.TERMS) })
                 Step.TERMS -> notes(
@@ -82,17 +178,87 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                     button(R.string.update_disagree) { open(Step.SOFTWARE) },
                 )
             },
+            at,
         )
     }
 
     private fun list() = column().apply {
         addView(rule())
-        addView(text(R.string.software_update, 5f).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(3.7f), 0, 0, 0)
-            setOnClickListener { open(Step.SOFTWARE) }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f)))
-        addView(rule())
+        for (row in sections[section].rows) {
+            addView(rowView(row), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f)))
+            addView(rule())
+            if (row === unrolled && row is Row.Pick) {
+                row.values.forEachIndexed { index, value ->
+                    addView(choice(row, index, value), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f)))
+                    addView(rule())
+                }
+            }
+        }
+    }
+
+    private fun rowView(row: Row) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(3.7f), 0, px(2.7f), 0)
+        addView(text(row.label, 5f).apply { setSingleLine() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        when (row) {
+            is Row.Page -> setOnClickListener {
+                listScroll = split.scrolledTo
+                emptyTitle = row.label
+                unrolled = null
+                open(row.step)
+            }
+            is Row.Pick -> {
+                val open = row === unrolled
+                if (open) setBackgroundColor(Color.argb(90, 126, 142, 203))
+                addView(text(row.values[row.chosen], 5f))
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_down)
+                    if (open) rotation = 180f
+                }, LinearLayout.LayoutParams(px(5f), px(5f)).apply { marginStart = px(3f) })
+                setOnClickListener { unroll(if (open) null else row) }
+            }
+            is Row.Toggle -> {
+                addView(switch(row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
+                setOnClickListener {
+                    row.on = !row.on
+                    open(Step.ROOT, split.scrolledTo)
+                }
+            }
+        }
+    }
+
+    private fun unroll(row: Row.Pick?) {
+        unrolled = row
+        open(Step.ROOT, split.scrolledTo)
+    }
+
+    private fun choice(row: Row.Pick, index: Int, value: Int) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(6f), 0, px(2.7f), 0)
+        val radio = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(px(0.5f).coerceAtLeast(1), Color.WHITE)
+                if (index == row.chosen) setColor(Color.rgb(126, 142, 203))
+            }
+        }
+        addView(radio, LinearLayout.LayoutParams(px(4.4f), px(4.4f)).apply { marginEnd = px(3f) })
+        addView(text(value, 5f))
+        setOnClickListener {
+            row.chosen = index
+            unroll(null)
+        }
+    }
+
+    // As in the reference: a marker at the left edge, lit when on, and the word.
+    private fun switch(on: Boolean) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundColor(Color.argb(30, 255, 255, 255))
+        val bar = View(context).apply { setBackgroundColor(if (on) Color.rgb(170, 184, 240) else Color.argb(70, 255, 255, 255)) }
+        addView(bar, LinearLayout.LayoutParams(px(3f), MATCH_PARENT))
+        addView(text(if (on) R.string.value_on else R.string.value_off, 5f).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
     private fun software() = page().apply {
