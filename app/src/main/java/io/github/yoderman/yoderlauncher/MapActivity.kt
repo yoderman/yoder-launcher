@@ -42,6 +42,12 @@ import kotlin.math.roundToInt
 
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
 class MapActivity : Activity() {
+    /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles. */
+    private enum class Page { MAP, HOME, MENU }
+
+    private var page = Page.MAP
+    private lateinit var homeBar: View
+    private lateinit var homeButton: View
     private lateinit var mapView: MapView
     private lateinit var status: TextView
     private lateinit var gpsStatus: TextView
@@ -104,15 +110,15 @@ class MapActivity : Activity() {
             }
         }
         updatePicker()
-        // For testing until there is a real way to the menu.
-        val menuButton = Button(this).apply {
-            setText(R.string.menu_title)
-            setOnClickListener { showMenu(true) }
+        // For testing until there is a real way off the full screen map.
+        homeButton = Button(this).apply {
+            setText(R.string.home_title)
+            setOnClickListener { showPage(Page.HOME) }
         }
         val corner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            addView(menuButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(homeButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(credit, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
@@ -139,7 +145,9 @@ class MapActivity : Activity() {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         mapControls = overlay
-        menu = MenuView(this, R.string.menu_title, menuItems(), R.string.map_credit).apply { visibility = View.GONE }
+        menu = MenuView(this, R.string.menu_title, menuItems(), R.string.map_credit) { showPage(Page.HOME) }
+            .apply { visibility = View.GONE }
+        homeBar = TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         statusCluster = StatusCluster(this)
         val metrics = ScreenMetrics(this)
         // As tall as the title bar, so the clock sits at the same spot with or without one.
@@ -153,6 +161,7 @@ class MapActivity : Activity() {
         setContentView(FrameLayout(this).apply {
             addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(homeBar, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         })
@@ -180,7 +189,7 @@ class MapActivity : Activity() {
 
     /** The menu's tiles, in order. Those without an action don't do anything yet. */
     private fun menuItems() = listOf(
-        MenuItem(R.string.menu_destination, R.drawable.ic_pin) { showMenu(false) },
+        MenuItem(R.string.menu_destination, R.drawable.ic_pin) { showPage(Page.MAP) },
         MenuItem(R.string.menu_audio, R.drawable.ic_music),
         MenuItem(R.string.menu_phone, R.drawable.ic_phone),
         MenuItem(R.string.menu_apps, R.drawable.ic_apps),
@@ -188,15 +197,26 @@ class MapActivity : Activity() {
         MenuItem(R.string.menu_setup, R.drawable.ic_gear),
     )
 
-    private fun showMenu(show: Boolean) {
-        menu.visibility = if (show) View.VISIBLE else View.GONE
-        mapControls.visibility = if (show) View.INVISIBLE else View.VISIBLE
-        statusCluster.overMap = !show
+    private fun showPage(next: Page) {
+        page = next
+        menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
+        homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
+        mapControls.visibility = if (next == Page.MENU) View.INVISIBLE else View.VISIBLE
+        homeButton.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
+        statusCluster.overMap = next == Page.MAP
+        // On Home the map's labels start below the title bar.
+        mapControls.layoutParams = (mapControls.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = if (next == Page.HOME) ScreenMetrics(this@MapActivity).barHeight else 0
+        }
     }
 
     @Deprecated("The replacement needs Android 13.")
     override fun onBackPressed() {
-        if (menu.visibility == View.VISIBLE) showMenu(false) else @Suppress("DEPRECATION") super.onBackPressed()
+        when (page) {
+            Page.MENU -> showPage(Page.HOME)
+            Page.HOME -> showPage(Page.MAP)
+            Page.MAP -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 
     /** Hides the status and navigation bars. A swipe from the edge shows them for a moment. */

@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -54,20 +55,38 @@ fun android.view.View.padClearOfCutout(left: Int, right: Int) {
     }
 }
 
-/** The black bar with the page's title. The clock and status icons are drawn over its right end. */
-@SuppressLint("ViewConstructor") // Only ever built in code.
-class TitleBar(context: Context, title: Int) : FrameLayout(context) {
+/**
+ * The black bar with the page's title, which is also a button. The clock and status icons are drawn
+ * over the bar's right end.
+ */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Built in code; the touch listener only dims.
+class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(context) {
     init {
         val metrics = ScreenMetrics(context)
         setBackgroundColor(Color.BLACK)
-        padClearOfCutout(max((metrics.u * 2).roundToInt(), metrics.sidePadding), metrics.sidePadding)
+        padClearOfCutout(0, metrics.sidePadding)
         addView(TextView(context).apply {
             setText(title)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.u * 6.9f)
             setTextColor(Color.rgb(244, 244, 246))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START))
+            // The touch target is the bar's full height and a little wider than the word.
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                max((metrics.u * 2).roundToInt(), metrics.sidePadding), 0, (metrics.u * 4).roundToInt(), 0,
+            )
+            isClickable = true
+            setOnClickListener { onTitle() }
+            setOnTouchListener { view, event ->
+                // Dims while held.
+                view.alpha = when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> 0.55f
+                    else -> 1f
+                }
+                false
+            }
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.START))
     }
 }
 
