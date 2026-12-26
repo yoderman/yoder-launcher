@@ -12,13 +12,4 @@
     <string name="no_gps">This device has no GPS</string>
     <string name="no_permission">Allow precise location in Android settings to see where you are</string>
     <string name="outside_map">You are outside the Colorado Springs map</string>
-    <string name="update_check">Check for updates</string>
-    <string name="update_checking">Checking for updates…</string>
-    <string name="update_none">You have the latest version</string>
-    <string name="update_check_failed">Couldn\'t check for updates. Is there an internet connection?</string>
-    <string name="update_available">Version %1$d is available.</string>
-    <string name="update_install">Update</string>
-    <string name="update_later">Later</string>
-    <string name="update_downloading">Downloading the update…</string>
-    <string name="update_failed">The update didn\'t install</string>
 </resources>

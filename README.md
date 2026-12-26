@@ -10,8 +10,7 @@ connection and follows your GPS position. Drag the map to look around, and tap *
 
 **[Download the latest APK](https://github.com/yoderman/yoder-launcher/releases/latest/download/yoder.apk)**
 
-The app checks this repository's releases for a newer version when it opens, and when you tap
-**Check for updates**. It contacts nothing else.
+A newer APK installs over the old one, keeping its data.
 
 - Map drawing: [MapLibre Native](https://github.com/maplibre/maplibre-native), OpenGL ES build
 - Map data: [OpenMapTiles](https://openmaptiles.org/) schema, made from the Geofabrik Colorado extract

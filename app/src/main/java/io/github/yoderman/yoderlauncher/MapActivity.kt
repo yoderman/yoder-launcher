@@ -66,11 +66,6 @@ class MapActivity : Activity() {
         mapView = MapView(this, options)
         mapView.onCreate(savedInstanceState)
         status = overlayLabel(getString(R.string.preparing))
-        val updater = Updater(this)
-        val updateButton = Button(this).apply {
-            setText(R.string.update_check)
-            setOnClickListener { updater.check(asked = true) }
-        }
         val credit = overlayLabel(getString(R.string.map_credit))
 
         gpsStatus = overlayLabel(getString(R.string.gps_waiting)).apply { textSize = 16f }
@@ -89,7 +84,6 @@ class MapActivity : Activity() {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(credit, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-            addView(updateButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
             addView(followButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
                 val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
@@ -123,8 +117,6 @@ class MapActivity : Activity() {
                 runOnUiThread { showError(e.message.orEmpty()) }
             }
         }
-
-        updater.check(asked = false)
 
         if (!hasLocationPermission()) {
             requestPermissions(
