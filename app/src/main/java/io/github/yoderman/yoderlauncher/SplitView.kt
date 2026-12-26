@@ -66,7 +66,7 @@ class SplitView(
             val button = ImageView(context).apply {
                 setImageResource(R.drawable.ic_back)
                 setBackgroundColor(Color.argb(158, 126, 142, 203))
-                val pad = (u * 2.4f).roundToInt()
+                val pad = (u * 0.5f).roundToInt()
                 setPadding(pad, pad, pad, pad)
             }
             addView(button, FrameLayout.LayoutParams(MATCH_PARENT, (u * 10.8f).roundToInt(), Gravity.CENTER).apply {

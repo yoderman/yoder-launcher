@@ -1,1 +1,1 @@
-Wider scrollbar you can drag. No back button on the first level of Setup.
+The back arrow now matches the original.
