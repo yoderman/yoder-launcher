@@ -6,9 +6,9 @@ Android 9 (minSdk 28) and is first being built for an Atoto A5L.
 ## Where it stands
 
 So far it is a full-screen, landscape map of the Colorado Springs area that works with no internet
-connection and follows your GPS position. Choose north up, heading up or 3D. Drag, turn or zoom the map
-to look around, and tap **Re-center** to return. **Home** shows the map under a title bar with
-the clock and status icons; tapping the title switches between Home and a Menu of tiles, where only
+connection and follows your GPS position. The button at the top of the map rail steps through north up,
+heading up and 3D. Drag, turn or zoom the map to look around, and the same button brings you back. **Home** shows the map beside audio and weather
+cards (dummies for now), under a title bar with the clock and status icons; tapping the title switches between Home and a Menu of tiles, where only
 **Destination** does anything so far.
 
 **[Download the latest APK](https://github.com/yoderman/yoder-launcher/releases/latest/download/yoder.apk)**

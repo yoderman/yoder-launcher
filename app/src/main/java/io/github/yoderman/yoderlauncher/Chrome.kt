@@ -32,14 +32,18 @@ class ScreenMetrics(context: Context) {
     val menuUnit: Float
     val barHeight: Int
     val sidePadding: Int
+    val width: Int
+    val height: Int
 
     init {
         val screen = DisplayMetrics()
         @Suppress("DEPRECATION") // The replacement needs Android 11.
         context.getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
-        u = min(screen.widthPixels, screen.heightPixels) / 100f
+        width = max(screen.widthPixels, screen.heightPixels)
+        height = min(screen.widthPixels, screen.heightPixels)
+        u = height / 100f
         // Capped by width too, so the four tiles always fit on a squarer screen.
-        menuUnit = min(u, max(screen.widthPixels, screen.heightPixels) * 0.00586f)
+        menuUnit = min(u, width * 0.00586f)
         barHeight = (u * 14).roundToInt()
         sidePadding = max(u * 2.4f, 16 * screen.density).roundToInt() // Clear of rounded corners.
     }

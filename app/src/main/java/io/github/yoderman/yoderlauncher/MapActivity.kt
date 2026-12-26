@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
@@ -51,14 +50,18 @@ class MapActivity : Activity() {
     private lateinit var mapView: MapView
     private lateinit var status: TextView
     private lateinit var gpsStatus: TextView
-    /** The three views. All keep the car centred; the following ones also turn with it. */
-    private enum class ViewMode(val label: Int, val camera: Int, val zoom: Double, val tilt: Double) {
-        NORTH_2D(R.string.view_north, CameraMode.TRACKING_GPS_NORTH, 15.0, 0.0),
-        FOLLOW_2D(R.string.view_follow, CameraMode.TRACKING_GPS, 15.0, 0.0),
-        FOLLOW_3D(R.string.view_3d, CameraMode.TRACKING_GPS, 16.5, 55.0),
+    /** The three views, in the order the rail button steps through them. All keep the car centred. */
+    private enum class ViewMode(val camera: Int, val zoom: Double, val tilt: Double) {
+        NORTH_2D(CameraMode.TRACKING_GPS_NORTH, 15.0, 0.0),
+        FOLLOW_2D(CameraMode.TRACKING_GPS, 15.0, 0.0),
+        FOLLOW_3D(CameraMode.TRACKING_GPS, 16.5, 55.0),
     }
 
-    private val modeButtons = mutableMapOf<ViewMode, Button>()
+    private val homeLayout = HomeLayout.DEFAULT
+    private lateinit var metrics: ScreenMetrics
+    private lateinit var rail: MapRail
+    private lateinit var home: View
+    private var cutoutLeft = 0
     private var mode = ViewMode.FOLLOW_2D
     private var moved = false // The user has panned, turned or zoomed away from the chosen view.
     private var map: MapLibreMap? = null
@@ -95,21 +98,10 @@ class MapActivity : Activity() {
         gpsStatus = overlayLabel(getString(R.string.gps_waiting)).apply { textSize = 16f }
         val preferences = getPreferences(MODE_PRIVATE)
         mode = ViewMode.entries.firstOrNull { it.name == preferences.getString(PREF_MODE, null) } ?: ViewMode.FOLLOW_2D
-        // A plain stand-in until the real design: one button per view.
-        val picker = LinearLayout(this).apply {
-            for (choice in ViewMode.entries) {
-                val button = Button(this@MapActivity).apply {
-                    setOnClickListener {
-                        mode = choice
-                        preferences.edit().putString(PREF_MODE, choice.name).apply()
-                        showView()
-                    }
-                }
-                modeButtons[choice] = button
-                addView(button)
-            }
-        }
-        updatePicker()
+        metrics = ScreenMetrics(this)
+        rail = MapRail(this, ::onViewButton, ::zoom)
+        updateRail()
+
         // For testing until there is a real way off the full screen map.
         homeButton = Button(this).apply {
             setText(R.string.home_title)
@@ -122,13 +114,12 @@ class MapActivity : Activity() {
             addView(credit, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
-        // The labels and picker sit in their own layer, which keeps clear of cutouts and rounded corners
+        // The labels and button sit in their own layer, which keeps clear of cutouts and rounded corners
         // while the map runs edge to edge beneath.
         val overlay = FrameLayout(this).apply {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(corner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-            addView(picker, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
                 val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
                 val cutout = insets.displayCutout
@@ -149,7 +140,7 @@ class MapActivity : Activity() {
             .apply { visibility = View.GONE }
         homeBar = TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         statusCluster = StatusCluster(this)
-        val metrics = ScreenMetrics(this)
+        home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
             padClearOfCutout(0, metrics.sidePadding - statusCluster.overhang)
@@ -161,10 +152,22 @@ class MapActivity : Activity() {
         setContentView(FrameLayout(this).apply {
             addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+            addView(rail)
             addView(homeBar, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         })
+
+        layoutMapControls()
+        rail.setOnApplyWindowInsetsListener { _, insets ->
+            val inset = insets.displayCutout?.safeInsetLeft ?: 0
+            if (inset != cutoutLeft) {
+                cutoutLeft = inset
+                rail.post(::layoutMapControls)
+            }
+            insets
+        }
 
         mapView.addOnDidFailLoadingMapListener { showError(it) }
         mapView.addOnDidBecomeIdleListener { Log.i(TAG, "Map idle") }
@@ -204,10 +207,11 @@ class MapActivity : Activity() {
         mapControls.visibility = if (next == Page.MENU) View.INVISIBLE else View.VISIBLE
         homeButton.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
         statusCluster.overMap = next == Page.MAP
-        // On Home the map's labels start below the title bar.
-        mapControls.layoutParams = (mapControls.layoutParams as FrameLayout.LayoutParams).apply {
-            topMargin = if (next == Page.HOME) ScreenMetrics(this@MapActivity).barHeight else 0
-        }
+        home.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
+        rail.visibility = if (next == Page.MENU) View.GONE else View.VISIBLE
+        if (next == Page.MENU) return
+        layoutMapControls()
+        showView() // The car's place on the screen differs between the two map pages.
     }
 
     @Deprecated("The replacement needs Android 13.")
@@ -292,25 +296,30 @@ class MapActivity : Activity() {
 
     private fun showMoved() {
         moved = true
-        updatePicker()
+        updateRail()
     }
 
     /** Recentres on the car, with the chosen view's rotation, tilt and usual zoom. */
     private fun showView() {
         moved = false
-        updatePicker()
+        updateRail()
         val component = location ?: return
         val map = map ?: return
         component.cameraMode = CameraMode.NONE
-        // In 3D the car sits low on the screen, to show more of the road ahead.
-        val top = if (mode == ViewMode.FOLLOW_3D) mapView.height * AHEAD_SHARE else 0.0
+        // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
+        val onHome = page == Page.HOME
+        val bar = if (onHome) metrics.barHeight else 0
+        val left = if (onHome && homeLayout.navigationOnRight) metrics.width / 2 + rail.stripWidth else 0
+        val right = if (onHome && !homeLayout.navigationOnRight) metrics.width / 2 else 0
+        val ahead = if (mode == ViewMode.FOLLOW_3D) (metrics.height - bar) * AHEAD_SHARE else 0.0
+        val top = bar + ahead
         // Animated here: following on its own jumps straight to the view when already centred on the car.
         val chosen = mode
         val camera = CameraPosition.Builder()
             .zoom(chosen.zoom)
             .tilt(chosen.tilt)
             .bearing(if (chosen == ViewMode.NORTH_2D) 0.0 else heading.toDouble())
-            .padding(0.0, top, 0.0, 0.0)
+            .padding(left.toDouble(), top, right.toDouble(), 0.0)
         lastFix?.let { camera.target(LatLng(it.latitude, it.longitude)) }
         map.animateCamera(
             CameraUpdateFactory.newCameraPosition(camera.build()),
@@ -325,18 +334,47 @@ class MapActivity : Activity() {
         )
     }
 
-    /** Highlights the current view; once the user has moved away, it offers to go back instead. */
-    private fun updatePicker() {
-        for ((choice, button) in modeButtons) {
-            val current = choice == mode
-            button.setText(if (current && moved) R.string.view_recenter else choice.label)
-            val tint = when {
-                !current -> Color.WHITE
-                moved -> Color.rgb(255, 179, 0)
-                else -> Color.rgb(21, 101, 192)
-            }
-            button.backgroundTintList = ColorStateList.valueOf(tint)
-            button.setTextColor(if (current && !moved) Color.WHITE else Color.BLACK)
+    /** The view button: back to the current view after the map was moved, otherwise on to the next one. */
+    private fun onViewButton() {
+        if (!moved) {
+            mode = ViewMode.entries[(mode.ordinal + 1) % ViewMode.entries.size]
+            getPreferences(MODE_PRIVATE).edit().putString(PREF_MODE, mode.name).apply()
+        }
+        showView()
+    }
+
+    private fun zoom(steps: Double) {
+        val map = map ?: return
+        stopFollowing()
+        map.animateCamera(CameraUpdateFactory.zoomBy(steps), ZOOM_MILLIS)
+    }
+
+    private fun updateRail() {
+        val facing = if (mode == ViewMode.NORTH_2D) 0f else heading
+        val direction = COMPASS[(facing / 45f).roundToInt().mod(COMPASS.size)]
+        when {
+            moved -> rail.show(null, R.drawable.ic_recenter, "")
+            mode == ViewMode.NORTH_2D -> rail.show(null, R.drawable.ic_north, direction)
+            else -> rail.show(if (mode == ViewMode.FOLLOW_3D) "3D" else "2D", 0, direction)
+        }
+    }
+
+    /** Puts the rail down the left side of wherever the map shows, and the map's labels beside it. */
+    private fun layoutMapControls() {
+        val onHome = page == Page.HOME
+        val left = if (onHome && homeLayout.navigationOnRight) metrics.width / 2 else 0
+        val top = if (onHome) metrics.barHeight else 0
+        // Full screen, the strip runs to the screen's edge and its buttons clear any cutout.
+        val cutout = if (onHome) 0 else cutoutLeft
+        rail.setPadding(cutout, 0, 0, 0)
+        rail.layoutParams = FrameLayout.LayoutParams(rail.stripWidth + cutout, MATCH_PARENT).apply {
+            leftMargin = left
+            topMargin = top
+        }
+        mapControls.layoutParams = (mapControls.layoutParams as FrameLayout.LayoutParams).apply {
+            leftMargin = left + rail.stripWidth
+            topMargin = top
+            rightMargin = if (onHome && !homeLayout.navigationOnRight) metrics.width / 2 else 0
         }
     }
 
@@ -368,6 +406,7 @@ class MapActivity : Activity() {
         }
         val shown = Location(fix).apply { bearing = heading }
         lastFix = shown
+        updateRail()
         location?.forceLocationUpdate(shown)
 
         val onMap = fix.latitude in SOUTH..NORTH && fix.longitude in WEST..EAST
@@ -514,6 +553,8 @@ class MapActivity : Activity() {
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0
         const val PREF_MODE = "view"
+        const val ZOOM_MILLIS = 250
+        val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         const val AHEAD_SHARE = 0.4
         const val MIN_ZOOM = 9.0
         const val VIEW_MILLIS = 750
