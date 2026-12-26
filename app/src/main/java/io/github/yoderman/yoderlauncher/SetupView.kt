@@ -35,7 +35,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private var step = Step.ROOT
     private var found: Release? = null
     private var checking = false
-    private var overlay: View? = null
+    private var popup: View? = null
 
     private val installed = context.packageManager.getPackageInfo(context.packageName, 0)
 
@@ -175,7 +175,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private fun notice(message: Int, fades: Boolean = true) {
         val shown = dialog(context.getString(message))
-        if (fades) postDelayed({ if (overlay === shown) dismiss() }, NOTICE_MILLIS)
+        if (fades) postDelayed({ if (popup === shown) dismiss() }, NOTICE_MILLIS)
     }
 
     private fun dialog(message: String, vararg actions: View): View {
@@ -198,13 +198,13 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
             })
         }
         split.panel.addView(shade, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        overlay = shade
+        popup = shade
         return shade
     }
 
     private fun dismiss() {
-        overlay?.let(split.panel::removeView)
-        overlay = null
+        popup?.let(split.panel::removeView)
+        popup = null
     }
 
     private fun px(units: Float) = (u * units).roundToInt()
