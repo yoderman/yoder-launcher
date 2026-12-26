@@ -310,11 +310,13 @@ class MapActivity : Activity() {
 
     /** Recentres on the car, with the chosen view's rotation, tilt and usual zoom. */
     private fun showView() {
+        val component = location
+        // Turning following off reports that the user moved the map, so this has to happen first.
+        component?.cameraMode = CameraMode.NONE
         moved = false
         updateRail()
-        val component = location ?: return
+        if (component == null) return
         val map = map ?: return
-        component.cameraMode = CameraMode.NONE
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
