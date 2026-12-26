@@ -1,1 +1,1 @@
-New car icon on the map, and the back arrow now matches the original.
+Tilt the 3D map with two fingers.

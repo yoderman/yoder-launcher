@@ -388,6 +388,7 @@ class MapActivity : Activity() {
         updateRail()
         if (component == null) return
         val map = map ?: return
+        map.uiSettings.isTiltGesturesEnabled = mode == ViewMode.FOLLOW_3D // The other views are flat.
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
