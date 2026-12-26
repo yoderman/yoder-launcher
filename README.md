@@ -47,8 +47,9 @@ Keep a copy of both: an installed app can't be updated by a build signed with a 
 ## Credits
 
 Map data © [OpenMapTiles](https://www.openmaptiles.org/) ©
-[OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The map must always show this
-credit.
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The app shows this
+credit on the map for five seconds after it starts, and keeps it, with the other credits and the
+licenses, under Setup > General > Software Information.
 
 The fonts (Open Sans) and copy of OSM Bright come from the
 [TileServer GL](https://github.com/maptiler/tileserver-gl) test data.

@@ -81,6 +81,7 @@ abstract class FetchMapData : DefaultTask() {
     @get:Input abstract val url: Property<String>
     @get:Input abstract val sha256: Property<String>
     @get:InputFile abstract val tiles: RegularFileProperty
+    @get:InputFile abstract val license: RegularFileProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @get:Inject abstract val files: FileSystemOperations
@@ -108,6 +109,7 @@ abstract class FetchMapData : DefaultTask() {
                 include("fonts/Open Sans Regular/**", "fonts/Open Sans Bold/**", "fonts/Open Sans Italic/**")
             }
             from(tiles)
+            from(license) // Shown on the Software Information page.
             into(outputDir)
         }
         zip.delete()
@@ -116,6 +118,7 @@ abstract class FetchMapData : DefaultTask() {
 
 val fetchMapData = tasks.register<FetchMapData>("fetchMapData") {
     tiles.set(rootProject.layout.projectDirectory.file("map-data/colorado-springs.mbtiles"))
+    license.set(rootProject.layout.projectDirectory.file("LICENSE"))
     url.set("https://github.com/maptiler/tileserver-gl/releases/download/v1.3.0/test_data.zip")
     sha256.set("5aab7976fbedac04122975b34c8bf420fd4947e4503b14e262653694ea611ec0")
 }

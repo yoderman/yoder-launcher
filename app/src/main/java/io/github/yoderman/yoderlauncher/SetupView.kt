@@ -30,6 +30,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         SOFTWARE(R.string.software_update),
         DETAIL(R.string.update_detail),
         TERMS(R.string.update_terms),
+        ABOUT(R.string.row_software_info),
+        LICENSE(R.string.about_license),
+        NOTICES(R.string.about_notices),
     }
 
     private val metrics = ScreenMetrics(context)
@@ -69,6 +72,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 Row.Pick(R.string.row_keyboard, listOf(R.string.value_qwerty, R.string.value_qwertz, R.string.value_abc)),
                 Row.Toggle(R.string.row_animation, on = true),
                 Row.Page(R.string.software_update, Step.SOFTWARE),
+                Row.Page(R.string.row_software_info, Step.ABOUT),
                 Row.Page(R.string.row_permissions),
             ),
         ),
@@ -117,6 +121,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private var unrolled: Row.Pick? = null // The choice list showing under its row.
     private var emptyTitle = R.string.menu_setup
     private var listScroll = 0
+    private var aboutScroll = 0
 
     private val split: SplitView = SplitView(context, sections.map { it.category }, ::choose, ::back)
     private val installing = installScreen()
@@ -151,7 +156,8 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         when {
             installing.visibility == VISIBLE -> leave()
             step == Step.ROOT -> leave()
-            step == Step.SOFTWARE || step == Step.EMPTY -> open(Step.ROOT, listScroll)
+            step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT -> open(Step.ROOT, listScroll)
+            step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             else -> open(Step.SOFTWARE)
         }
     }
@@ -177,6 +183,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                     button(R.string.update_agree) { confirm() },
                     button(R.string.update_disagree) { open(Step.SOFTWARE) },
                 )
+                Step.ABOUT -> about()
+                Step.LICENSE -> document("LICENSE")
+                Step.NOTICES -> document("notices.txt")
             },
             at,
             rows = next == Step.ROOT,
@@ -280,6 +289,29 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 button(R.string.update_software, primary = true) { open(Step.DETAIL) }
             },
         ))
+    }
+
+    private fun about() = page().apply {
+        fun paragraph(text: String, size: Float = 4.4f) =
+            addView(text(text, size).apply { setPadding(0, 0, 0, px(3f)) })
+        paragraph("${context.getString(R.string.app_name)} v${installed.longVersionCode}", 5f)
+        paragraph(context.getString(R.string.about_own))
+        addView(rule())
+        paragraph(context.getString(R.string.about_credits))
+        addView(buttons(button(R.string.about_license) { read(Step.LICENSE) }, button(R.string.about_notices) { read(Step.NOTICES) }))
+    }
+
+    private fun read(next: Step) {
+        aboutScroll = split.scrolledTo
+        open(next)
+    }
+
+    /** A long text from the app's assets, a paragraph at a time. */
+    private fun document(name: String) = page().apply {
+        val whole = context.assets.open(name).bufferedReader().use { it.readText() }
+        for (paragraph in whole.split(Regex("\\n\\s*\\n"))) {
+            addView(text(paragraph, 3.6f).apply { setPadding(0, 0, 0, px(2.4f)) })
+        }
     }
 
     private fun check() {

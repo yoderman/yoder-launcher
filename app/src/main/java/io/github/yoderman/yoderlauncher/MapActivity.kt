@@ -80,7 +80,8 @@ class MapActivity : Activity() {
     private var started = false
     private lateinit var statusCluster: StatusCluster
     private lateinit var mapControls: View
-    private lateinit var menu: View
+    private lateinit var menu: MenuView
+    private lateinit var credits: List<View> // The map credit, where it shows.
     private lateinit var setup: SetupView
     private lateinit var carIcon: CarIcon
     private var shownHeading = 0f // Eases towards [heading], for the icon.
@@ -98,7 +99,7 @@ class MapActivity : Activity() {
         val options = MapLibreMapOptions.createFromAttributes(this)
             .camera(CameraPosition.Builder().target(COLORADO_SPRINGS).zoom(START_ZOOM).build())
             .logoEnabled(false)
-            .attributionEnabled(false) // The credit label below is always visible instead.
+            .attributionEnabled(false) // Our own credit label below stands in for it.
             // The compass would be a second, different way back to north up.
             .compassEnabled(false)
             .tiltGesturesEnabled(false)
@@ -164,6 +165,8 @@ class MapActivity : Activity() {
                 FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END),
             )
         }
+        credits = listOf(credit, menu.footerText)
+        if (creditGone) credits.forEach { it.visibility = View.GONE }
         setContentView(FrameLayout(this).apply {
             addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -267,10 +270,22 @@ class MapActivity : Activity() {
             map.setStyle(Style.Builder().fromJson(style)) {
                 showPosition(map, it)
                 Log.i(TAG, "Style loaded")
+                fadeCredit()
                 status.visibility = View.GONE // Comes back with the frame rate once the map moves.
                 map.setOnFpsChangedListener(FrameRate()::onFrame)
             }
         }
+    }
+
+    /** The map credit shows for a few seconds when the app is first started, and not again. */
+    private fun fadeCredit() {
+        if (creditGone) return
+        mapView.postDelayed({
+            creditGone = true
+            for (credit in credits) {
+                credit.animate().alpha(0f).setDuration(FADE_MILLIS).withEndAction { credit.visibility = View.GONE }
+            }
+        }, CREDIT_MILLIS)
     }
 
     /**
@@ -644,6 +659,9 @@ class MapActivity : Activity() {
     }
 
     private companion object {
+        var creditGone = false // Lasts as long as the process, so a recreated screen doesn't bring it back.
+        const val CREDIT_MILLIS = 5000L
+        const val FADE_MILLIS = 600L
         const val TAG = "YoderMap"
         const val TILES = "colorado-springs.mbtiles"
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
