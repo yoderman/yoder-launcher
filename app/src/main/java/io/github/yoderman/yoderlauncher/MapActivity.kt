@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
@@ -17,9 +18,11 @@ import android.widget.Button
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponent
 import org.maplibre.android.location.LocationComponentActivationOptions
@@ -42,7 +45,17 @@ class MapActivity : Activity() {
     private lateinit var mapView: MapView
     private lateinit var status: TextView
     private lateinit var gpsStatus: TextView
-    private lateinit var followButton: Button
+    /** The three views. All keep the car centred; the following ones also turn with it. */
+    private enum class ViewMode(val label: Int, val camera: Int, val zoom: Double, val tilt: Double) {
+        NORTH_2D(R.string.view_north, CameraMode.TRACKING_GPS_NORTH, 15.0, 0.0),
+        FOLLOW_2D(R.string.view_follow, CameraMode.TRACKING_GPS, 15.0, 0.0),
+        FOLLOW_3D(R.string.view_3d, CameraMode.TRACKING_GPS, 16.5, 55.0),
+    }
+
+    private val modeButtons = mutableMapOf<ViewMode, Button>()
+    private var mode = ViewMode.FOLLOW_2D
+    private var moved = false // The user has panned, turned or zoomed away from the chosen view.
+    private var map: MapLibreMap? = null
     private lateinit var locationManager: LocationManager
     private var location: LocationComponent? = null
     private var lastFix: Location? = null
@@ -71,23 +84,31 @@ class MapActivity : Activity() {
         val credit = overlayLabel(getString(R.string.map_credit))
 
         gpsStatus = overlayLabel(getString(R.string.gps_waiting)).apply { textSize = 16f }
-        followButton = Button(this).apply {
-            setText(R.string.follow)
-            visibility = View.GONE
-            setOnClickListener {
-                // Recentres, turns to the car's heading and returns to the usual zoom in one move.
-                location?.setCameraMode(CameraMode.TRACKING_GPS, FOLLOW_MILLIS, START_ZOOM, null, null, null)
-                visibility = View.GONE
+        val preferences = getPreferences(MODE_PRIVATE)
+        mode = ViewMode.entries.firstOrNull { it.name == preferences.getString(PREF_MODE, null) } ?: ViewMode.FOLLOW_2D
+        // A plain stand-in until the real design: one button per view.
+        val picker = LinearLayout(this).apply {
+            for (choice in ViewMode.entries) {
+                val button = Button(this@MapActivity).apply {
+                    setOnClickListener {
+                        mode = choice
+                        preferences.edit().putString(PREF_MODE, choice.name).apply()
+                        showView()
+                    }
+                }
+                modeButtons[choice] = button
+                addView(button)
             }
         }
+        updatePicker()
 
-        // The labels and button sit in their own layer, which keeps clear of cutouts and rounded corners
+        // The labels and picker sit in their own layer, which keeps clear of cutouts and rounded corners
         // while the map runs edge to edge beneath.
         val overlay = FrameLayout(this).apply {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(credit, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-            addView(followButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
+            addView(picker, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
                 val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
                 val cutout = insets.displayCutout
@@ -168,16 +189,15 @@ class MapActivity : Activity() {
         )
         component.isLocationComponentEnabled = true
         component.renderMode = RenderMode.NORMAL
-        component.cameraMode = CameraMode.TRACKING_GPS
         component.addOnCameraTrackingChangedListener(object : OnCameraTrackingChangedListener {
-            override fun onCameraTrackingDismissed() {
-                followButton.visibility = View.VISIBLE
-            }
+            override fun onCameraTrackingDismissed() = showMoved()
 
             override fun onCameraTrackingChanged(currentMode: Int) {}
         })
         location = component
+        this.map = map
         lastFix?.let(component::forceLocationUpdate)
+        showView()
 
         // A drag already stops following; turning and zooming have to be told to.
         map.addOnRotateListener(object : MapLibreMap.OnRotateListener {
@@ -198,7 +218,48 @@ class MapActivity : Activity() {
 
     private fun stopFollowing() {
         location?.cameraMode = CameraMode.NONE
-        followButton.visibility = View.VISIBLE
+        showMoved()
+    }
+
+    private fun showMoved() {
+        moved = true
+        updatePicker()
+    }
+
+    /** Recentres on the car, with the chosen view's rotation, tilt and usual zoom. */
+    private fun showView() {
+        moved = false
+        updatePicker()
+        val component = location ?: return
+        val map = map ?: return
+        // Zoom and tilt are only applied when following starts afresh.
+        component.cameraMode = CameraMode.NONE
+        // In 3D the car sits low on the screen, to show more of the road ahead.
+        val top = if (mode == ViewMode.FOLLOW_3D) mapView.height * AHEAD_SHARE else 0.0
+        map.moveCamera(CameraUpdateFactory.paddingTo(0.0, top, 0.0, 0.0))
+        // Without a position there is nothing to animate to, so set the view straight away.
+        if (lastFix == null) {
+            val camera = CameraPosition.Builder().zoom(mode.zoom).tilt(mode.tilt).bearing(0.0).build()
+            map.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
+        }
+        component.setCameraMode(mode.camera, FOLLOW_MILLIS, mode.zoom, null, mode.tilt, null)
+        moved = false // Leaving the old mode above reports a dismissal.
+        updatePicker()
+    }
+
+    /** Highlights the current view; once the user has moved away, it offers to go back instead. */
+    private fun updatePicker() {
+        for ((choice, button) in modeButtons) {
+            val current = choice == mode
+            button.setText(if (current && moved) R.string.view_recenter else choice.label)
+            val tint = when {
+                !current -> Color.WHITE
+                moved -> Color.rgb(255, 179, 0)
+                else -> Color.rgb(21, 101, 192)
+            }
+            button.backgroundTintList = ColorStateList.valueOf(tint)
+            button.setTextColor(if (current && !moved) Color.WHITE else Color.BLACK)
+        }
     }
 
     // Android 9 calls all of these, so none can be left to the newer SDK's default versions.
@@ -372,6 +433,8 @@ class MapActivity : Activity() {
         const val TILES = "colorado-springs.mbtiles"
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0
+        const val PREF_MODE = "view"
+        const val AHEAD_SHARE = 0.4
         const val MIN_ZOOM = 9.0
         const val FOLLOW_MILLIS = 750L
         const val MOVING_SPEED = 1f // Metres per second, a slow walk.
