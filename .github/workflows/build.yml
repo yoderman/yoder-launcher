@@ -1,88 +1,31 @@
-name: Build
+# Temporary: checks that the signing secrets open the keystore. Reverted right after it runs.
+name: Verify signing key
 
-on:
-  push:
-  workflow_dispatch:
+on: push
 
-permissions:
-  contents: write # to publish a pre-release
+permissions: {}
 
 jobs:
-  apk:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v6
-
-      # Takes several minutes, so the result is kept until the script changes.
-      - uses: actions/cache@v4
-        id: map
-        with:
-          path: map-data/colorado-springs.mbtiles
-          key: map-${{ hashFiles('ci/make-map.sh') }}
-      - name: Make the map
-        if: steps.map.outputs.cache-hit != 'true'
-        run: ci/make-map.sh
-
-      # Optional. Until these secrets exist, the APK is signed with a throwaway key.
-      - name: Load signing key
+      - name: Open the keystore
         env:
           KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
-        if: ${{ env.KEY_BASE64 != '' }}
+          STOREPASS: ${{ secrets.SIGNING_PASSWORD }}
         run: |
-          echo "$KEY_BASE64" | base64 -d > "$RUNNER_TEMP/signing.jks"
-          echo "SIGNING_KEY_FILE=$RUNNER_TEMP/signing.jks" >> "$GITHUB_ENV"
-
-      - name: Build
-        env:
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon lintRelease assembleRelease
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: apk
-          path: app/build/outputs/apk/release/app-release.apk
-          retention-days: 30
-
-      # A commit message containing [publish] makes the APK a public download and skips the emulator.
-      - name: Publish a pre-release
-        if: contains(github.event.head_commit.message, '[publish]')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk map.apk
-          unzip -l map.apk | tee contents.txt | grep libmaplibre.so
-          grep -q lib/arm64-v8a/libmaplibre.so contents.txt
-          grep -q lib/armeabi-v7a/libmaplibre.so contents.txt
-          gh release create "t$GITHUB_RUN_NUMBER" map.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Colorado Springs map $GITHUB_RUN_NUMBER" \
-            --notes "Offline Colorado Springs map with live location. Not tested on a device before publishing. Map data © OpenMapTiles © OpenStreetMap contributors."
-
-      - name: Allow hardware acceleration
-        if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run on an Android 9 emulator
-        if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
-        uses: ReactiveCircus/android-emulator-runner@v2
-        with:
-          api-level: 28
-          arch: x86_64
-          script: ci/smoke-test.sh app/build/outputs/apk/release/app-release.apk emulator-output
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: emulator-output
-          path: emulator-output
-          retention-days: 14
-          if-no-files-found: ignore
+          fail() { echo "RESULT: FAIL - $1"; exit 1; }
+          [ -n "$KEY_BASE64" ] || fail "SIGNING_KEY_BASE64 is empty or missing"
+          [ -n "$STOREPASS" ] || fail "SIGNING_PASSWORD is empty or missing"
+          key="$RUNNER_TEMP/signing.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_BASE64" | base64 -d > "$key" 2>/dev/null || fail "not valid base64"
+          open=(-keystore "$key" -storetype PKCS12 -storepass:env STOREPASS)
+          keytool -list "${open[@]}" >/dev/null 2>&1 || fail "the password does not open the keystore"
+          keytool -list "${open[@]}" -alias yoder 2>/dev/null | grep -q PrivateKeyEntry || fail "no private key under alias yoder"
+          # Making a certificate request needs the private key itself; the output is thrown away.
+          keytool -certreq "${open[@]}" -alias yoder -keypass:env STOREPASS >/dev/null 2>&1 || fail "the password does not open the private key"
+          # Print the fingerprint line only; the rest of the certificate may name its owner.
+          keytool -list -v "${open[@]}" -alias yoder 2>/dev/null | grep -m1 'SHA256:'
+          echo "RESULT: PASS"
