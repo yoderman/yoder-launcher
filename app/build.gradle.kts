@@ -1,0 +1,112 @@
+import java.net.URI
+import java.security.MessageDigest
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Release signing comes from the environment only. Without it, release builds
+// are signed with the build machine's throwaway debug key.
+val signingKeyFile: String? = System.getenv("SIGNING_KEY_FILE")
+
+android {
+    namespace = "io.github.yoderman.yoderlauncher"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "io.github.yoderman.yoderlauncher.maptest"
+        minSdk = 28
+        targetSdk = 28
+        versionCode = 1
+        versionName = "0.1.0"
+        // armeabi-v7a is the head unit, x86_64 is the CI emulator.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
+    }
+
+    signingConfigs {
+        if (signingKeyFile != null) {
+            create("release") {
+                storeFile = file(signingKeyFile)
+                storePassword = System.getenv("SIGNING_KEY_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName(if (signingKeyFile != null) "release" else "debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // The tiles inside are already compressed; storing the file as is makes the first-launch copy faster.
+    androidResources { noCompress += "mbtiles" }
+
+    lint {
+        // The head unit runs Android 9 and the app is not going to the Play Store.
+        disable += listOf("ExpiredTargetSdkVersion", "OldTargetApi")
+    }
+}
+
+kotlin { jvmToolchain(17) }
+
+dependencies {
+    // The OpenGL ES build, because the head unit's GPU may not support Vulkan.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
+}
+
+/** Downloads the Zurich OpenMapTiles sample and the map fonts, which are too big to keep in git. */
+abstract class FetchMapData : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @get:Inject abstract val files: FileSystemOperations
+    @get:Inject abstract val archives: ArchiveOperations
+
+    @TaskAction
+    fun fetch() {
+        val zip = temporaryDir.resolve("test_data.zip")
+        URI(url.get()).toURL().openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        zip.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual == sha256.get()) { "Map data checksum mismatch: expected ${sha256.get()}, got $actual" }
+
+        files.sync {
+            from(archives.zipTree(zip)) {
+                include("zurich_switzerland.mbtiles")
+                include("fonts/Open Sans Regular/**", "fonts/Open Sans Bold/**", "fonts/Open Sans Italic/**")
+            }
+            into(outputDir)
+        }
+        zip.delete()
+    }
+}
+
+val fetchMapData = tasks.register<FetchMapData>("fetchMapData") {
+    url.set("https://github.com/maptiler/tileserver-gl/releases/download/v1.3.0/test_data.zip")
+    sha256.set("5aab7976fbedac04122975b34c8bf420fd4947e4503b14e262653694ea611ec0")
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(fetchMapData, FetchMapData::outputDir)
+    }
+}
