@@ -29,7 +29,7 @@ adb shell wm size 1024x600
 adb shell wm density 160
 adb shell svc wifi disable
 adb shell svc data disable
-adb install "$apk"
+adb install -g "$apk" # -g grants location, so no permission dialog covers the map.
 sleep 5
 adb logcat -c
 

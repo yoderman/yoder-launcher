@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Yoder Map Test</string>
+    <string name="app_name">Yoder Map</string>
     <string name="map_credit">© OpenMapTiles © OpenStreetMap contributors</string>
     <string name="preparing">Preparing map…</string>
     <string name="fps_idle">Move the map to measure speed</string>
     <string name="fps">%1$d fps, lowest %2$d</string>
     <string name="load_failed">Map failed to load: %1$s</string>
+    <string name="follow">Follow me</string>
+    <string name="gps_waiting">Waiting for GPS…</string>
+    <string name="gps_rough">Rough position, waiting for GPS…</string>
+    <string name="gps_off">Location is turned off in Android settings</string>
+    <string name="no_gps">This device has no GPS</string>
+    <string name="no_permission">Allow precise location in Android settings to see where you are</string>
+    <string name="outside_map">You are outside the Colorado Springs map</string>
 </resources>

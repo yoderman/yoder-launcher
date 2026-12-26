@@ -19,6 +19,16 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
 
+      # Takes several minutes, so the result is kept until the script changes.
+      - uses: actions/cache@v4
+        id: map
+        with:
+          path: map-data/colorado-springs.mbtiles
+          key: map-${{ hashFiles('ci/make-map.sh') }}
+      - name: Make the map
+        if: steps.map.outputs.cache-hit != 'true'
+        run: ci/make-map.sh
+
       # Optional. Until these secrets exist, the APK is signed with a throwaway key.
       - name: Load signing key
         env:
@@ -51,8 +61,8 @@ jobs:
           grep -q lib/arm64-v8a/libmaplibre.so contents.txt
           grep -q lib/armeabi-v7a/libmaplibre.so contents.txt
           gh release create "t$GITHUB_RUN_NUMBER" map.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Map test $GITHUB_RUN_NUMBER" \
-            --notes "Offline Zurich map test. Experimental: the emulator check has not passed yet."
+            --title "Colorado Springs map $GITHUB_RUN_NUMBER" \
+            --notes "Offline Colorado Springs map with live location. Not tested on a device before publishing. Map data © OpenMapTiles © OpenStreetMap contributors."
 
       - name: Allow hardware acceleration
         if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
