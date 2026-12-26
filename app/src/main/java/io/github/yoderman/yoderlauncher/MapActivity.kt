@@ -230,7 +230,10 @@ class MapActivity : Activity() {
         statusCluster.overMap = next == Page.MAP
         home.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         rail.visibility = if (overTheMap) View.GONE else View.VISIBLE
-        if (overTheMap) return
+        if (overTheMap) {
+            if (next == Page.MENU) showView() // The car shows, centred, behind the tiles.
+            return
+        }
         layoutMapControls()
         showView() // The car's place on the screen differs between the two map pages.
     }
@@ -319,6 +322,13 @@ class MapActivity : Activity() {
         lastFix?.let(component::forceLocationUpdate)
         showView()
 
+        // On Home the map is a widget, and a tap on it opens it full screen.
+        map.addOnMapClickListener {
+            val onHome = page == Page.HOME
+            if (onHome) showPage(Page.MAP)
+            onHome
+        }
+
         // A drag already stops following; turning and zooming have to be told to.
         map.addOnRotateListener(object : MapLibreMap.OnRotateListener {
             override fun onRotateBegin(detector: RotateGestureDetector) = stopFollowing()
@@ -388,12 +398,13 @@ class MapActivity : Activity() {
         updateRail()
         if (component == null) return
         val map = map ?: return
+        map.uiSettings.isTiltGesturesEnabled = mode == ViewMode.FOLLOW_3D // The other views are flat.
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
         val left = if (onHome && homeLayout.navigationOnRight) metrics.width / 2 + rail.stripWidth else 0
         val right = if (onHome && !homeLayout.navigationOnRight) metrics.width / 2 else 0
-        val ahead = if (mode == ViewMode.FOLLOW_3D) (metrics.height - bar) * AHEAD_SHARE else 0.0
+        val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
         val top = bar + ahead
         // Animated here: following on its own jumps straight to the view when already centred on the car.
         val chosen = mode
