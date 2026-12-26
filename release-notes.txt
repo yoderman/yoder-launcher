@@ -1,1 +1,1 @@
-Tilt the 3D map with two fingers.
+Tilt the 3D map with two fingers, tap the Home map to open it full screen, and the car stays centred behind the Menu.
