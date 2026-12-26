@@ -6,8 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -20,8 +20,9 @@ import kotlin.math.roundToInt
 
 /**
  * The two-pane page under a title bar: categories on the left (30% of the width), the chosen one's
- * content on the right, and a column down the right edge that is always kept free for the back
- * button, at its top, and a scrollbar when the content is taller than the screen.
+ * content on the right, and a column down the right edge that is always kept free. It holds a
+ * scrollbar when the content is taller than the screen and, below the first level, the back button
+ * above it.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class SplitView(
@@ -35,6 +36,7 @@ class SplitView(
     private val scroll = ScrollView(context)
     private val list: CategoryList
     private val column: ScrollColumn
+    private val back: View
 
     /** Holds the content and anything laid over it, such as a dialog. */
     val panel = FrameLayout(context)
@@ -58,23 +60,24 @@ class SplitView(
         val edge = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            val back = FrameLayout(context).apply {
-                val size = (u * 8).roundToInt()
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_back)
-                    background = GradientDrawable().apply {
-                        setColor(Color.argb(40, 255, 255, 255))
-                        setStroke(1, Color.argb(90, 255, 255, 255))
-                    }
-                    val pad = (u * 1.4f).roundToInt()
-                    setPadding(pad, pad, pad, pad)
-                }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-                setOnClickListener { onBack() }
-            }
-            addView(back, LayoutParams(MATCH_PARENT, (u * 12.6f).roundToInt()))
-            addView(column, LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        val edgeWidth = max((u * 12).roundToInt(), metrics.sidePadding)
+        // A rectangle level with the first row, shown only below the first level.
+        back = FrameLayout(context).apply {
+            val button = ImageView(context).apply {
+                setImageResource(R.drawable.ic_back)
+                setBackgroundColor(Color.argb(158, 126, 142, 203))
+                val pad = (u * 2.4f).roundToInt()
+                setPadding(pad, pad, pad, pad)
+            }
+            addView(button, FrameLayout.LayoutParams(MATCH_PARENT, (u * 10.8f).roundToInt(), Gravity.CENTER).apply {
+                leftMargin = (u * 0.6f).roundToInt()
+                rightMargin = leftMargin
+            })
+            setOnClickListener { onBack() }
+        }
+        edge.addView(back, LayoutParams(MATCH_PARENT, list.rowHeight).apply { topMargin = list.headroom })
+        edge.addView(column, LayoutParams(MATCH_PARENT, 0))
+        val edgeWidth = max((u * 17).roundToInt(), metrics.sidePadding)
         addView(edge, LayoutParams(edgeWidth, MATCH_PARENT))
         // Only a cutout on the right is in this column's way, and it widens the column rather than
         // eating into it. (The left one, applied here, left no width to draw the scrollbar in.)
@@ -107,6 +110,11 @@ class SplitView(
         scroll.layoutParams = FrameLayout.LayoutParams(
             MATCH_PARENT, if (rows) list.slots * list.rowHeight + 1 else MATCH_PARENT,
         ).apply { topMargin = if (rows) list.headroom - 1 else 0 }
+        // The scrollbar takes the rows the back button leaves it.
+        back.visibility = if (rows) GONE else VISIBLE
+        column.layoutParams = LayoutParams(MATCH_PARENT, (list.slots - if (rows) 0 else 1) * list.rowHeight).apply {
+            topMargin = if (rows) list.headroom else 0
+        }
         content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> column.invalidate() }
         scroll.removeAllViews()
         scroll.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -117,50 +125,82 @@ class SplitView(
     }
 
     /**
-     * Round up and down buttons with a track and thumb between them, as in the reference. Draws
-     * nothing when everything fits.
+     * Round up and down buttons, level with its first and last rows, and a track between them with a
+     * pill that can be dragged. Draws nothing when everything fits.
      */
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
     private class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float, val rowHeight: Int) :
         View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+        private var grab: Float? = null // Where the finger holds the pill, from its top.
+
+        private val trackTop get() = rowHeight.toFloat()
+        private val trackLength get() = height - 2f * rowHeight
 
         init {
             scroll.setOnScrollChangeListener { _, _, _, _, _ -> invalidate() }
             scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidate() }
-            setOnTouchListener { _, event ->
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP && overflow() > 0) {
-                    // A screenful, in whole rows.
-                    val page = (scroll.height / rowHeight).coerceAtLeast(1) * rowHeight
-                    if (event.y < u * 10) scroll.smoothScrollBy(0, -page)
-                    if (event.y > height - u * 10) scroll.smoothScrollBy(0, page)
-                }
-                true
-            }
+            setOnTouchListener { _, event -> touch(event) }
         }
 
         private fun overflow() = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
+
+        private fun thumbLength(overflow: Int) =
+            (trackLength * scroll.height / (scroll.height + overflow)).coerceAtLeast(u * 8).coerceAtMost(trackLength)
+
+        private fun thumbTop(overflow: Int) =
+            trackTop + (trackLength - thumbLength(overflow)) * scroll.scrollY.coerceIn(0, overflow) / overflow
+
+        private fun touch(event: MotionEvent): Boolean {
+            val overflow = overflow()
+            if (overflow <= 0) return true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val held = event.y - thumbTop(overflow)
+                    val slack = u * 2
+                    grab = held.takeIf {
+                        event.y in trackTop..(trackTop + trackLength) && it in -slack..(thumbLength(overflow) + slack)
+                    }
+                    if (grab != null) scroll.fling(0) // Stops a scroll still in motion.
+                }
+                MotionEvent.ACTION_MOVE -> grab?.let {
+                    val travel = trackLength - thumbLength(overflow)
+                    if (travel > 0) {
+                        val part = ((event.y - it - trackTop) / travel).coerceIn(0f, 1f)
+                        scroll.scrollTo(0, (part * overflow).roundToInt())
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (grab == null) {
+                        // A screenful, in whole rows.
+                        val page = (scroll.height / rowHeight).coerceAtLeast(1) * rowHeight
+                        if (event.y < trackTop) scroll.smoothScrollBy(0, -page)
+                        if (event.y > height - rowHeight) scroll.smoothScrollBy(0, page)
+                    }
+                    grab = null
+                }
+                MotionEvent.ACTION_CANCEL -> grab = null
+            }
+            return true
+        }
 
         override fun onDraw(canvas: Canvas) {
             val overflow = overflow()
             if (overflow <= 0) return
             val x = width / 2f
-            button(canvas, x, u * 5, up = true, enabled = scroll.scrollY > 0)
-            button(canvas, x, height - u * 5, up = false, enabled = scroll.scrollY < overflow)
-            val start = u * 10
-            val track = height - u * 20
-            paint.color = Color.argb(70, 126, 142, 203)
-            canvas.drawRect(x - u * 0.5f, start, x + u * 0.5f, start + track, paint)
-            val thumb = track * scroll.height / (scroll.height + overflow)
-            val top = start + (track - thumb) * scroll.scrollY.coerceIn(0, overflow) / overflow
+            button(canvas, x, rowHeight / 2f, up = true, enabled = scroll.scrollY > 0)
+            button(canvas, x, height - rowHeight / 2f, up = false, enabled = scroll.scrollY < overflow)
+            paint.color = Color.argb(110, 126, 142, 203)
+            canvas.drawRect(x - u * 0.2f, trackTop, x + u * 0.2f, trackTop + trackLength, paint)
             paint.color = Color.rgb(170, 184, 240)
-            canvas.drawRect(x - u * 0.5f, top, x + u * 0.5f, top + thumb, paint)
+            val top = thumbTop(overflow)
+            canvas.drawRoundRect(x - u, top, x + u, top + thumbLength(overflow), u, u, paint)
         }
 
         // A circle holding a double chevron.
         private fun button(canvas: Canvas, x: Float, y: Float, up: Boolean, enabled: Boolean) {
             paint.color = Color.argb(if (enabled) 130 else 50, 126, 142, 203)
-            canvas.drawCircle(x, y, u * 4, paint)
+            canvas.drawCircle(x, y, u * 4.4f, paint)
             paint.color = Color.argb(if (enabled) 255 else 90, 255, 255, 255)
             paint.strokeWidth = u * 0.6f
             val half = u * 1.6f

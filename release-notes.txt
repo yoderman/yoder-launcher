@@ -1,1 +1,1 @@
-Setup scrolls properly now: fixed list arrows, aligned rows and a right-hand scrollbar.
+Wider scrollbar you can drag. No back button on the first level of Setup.
