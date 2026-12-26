@@ -414,6 +414,10 @@ class MapActivity : Activity() {
         if (component == null) return
         val map = map ?: return
         map.uiSettings.isTiltGesturesEnabled = mode == ViewMode.FOLLOW_3D // The other views are flat.
+        // Buildings stand up only in the tilted view; the flat ones show their footprints.
+        map.style?.getLayer(BUILDINGS_3D)?.setProperties(
+            PropertyFactory.visibility(if (mode == ViewMode.FOLLOW_3D) Property.VISIBLE else Property.NONE),
+        )
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
@@ -664,6 +668,7 @@ class MapActivity : Activity() {
         const val FADE_MILLIS = 600L
         const val TAG = "YoderMap"
         const val TILES = "colorado-springs.mbtiles"
+        const val BUILDINGS_3D = "building-3d" // The layer's name in the style.
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0
         const val PREF_MODE = "view"

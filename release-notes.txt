@@ -1,1 +1,1 @@
-Software Information under Setup > General lists credits and licenses, and the map credit fades after first launch.
+The 3D view now shows buildings.
