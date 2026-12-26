@@ -25,6 +25,7 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponent
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.LocationComponentConstants
@@ -44,6 +45,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
@@ -268,8 +270,21 @@ class MapActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
-    /** The downloaded maps cover the world, so they can be zoomed much further out than the bundled one. */
-    private fun allowZoomOut(map: MapLibreMap) = map.setMinZoomPreference(if (downloadedMaps) WORLD_MIN_ZOOM else MIN_ZOOM)
+    /**
+     * The downloaded maps cover the world, so they can be zoomed much further out than the bundled one:
+     * to about a continent, less when tilted, where far-off map would otherwise run out. Panning stops
+     * short of the date line, so the world doesn't come round again.
+     */
+    private fun limitCamera(map: MapLibreMap) {
+        val worldZoom = if (mode == ViewMode.FOLLOW_3D) WORLD_MIN_ZOOM_3D else WORLD_MIN_ZOOM
+        map.setMinZoomPreference(if (downloadedMaps) worldZoom else MIN_ZOOM)
+        // Half the screen's width in degrees of longitude, when zoomed all the way out.
+        val widthDp = resources.displayMetrics.run { widthPixels / density }
+        val edge = 180.0 - widthDp / (TILE_DP * 2.0.pow(WORLD_MIN_ZOOM)) * 180.0
+        map.setLatLngBoundsForCameraTarget(
+            if (downloadedMaps) LatLngBounds.from(MAX_LATITUDE, edge, -MAX_LATITUDE, -edge) else null,
+        )
+    }
 
     /** Switches to newly installed maps. */
     private fun reloadMap() {
@@ -278,7 +293,7 @@ class MapActivity : Activity() {
             val json = loadStyle()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                allowZoomOut(map)
+                limitCamera(map)
                 map.setStyle(Style.Builder().fromJson(json)) {
                     addCarImages(it)
                     styleCarLayer(it)
@@ -293,7 +308,7 @@ class MapActivity : Activity() {
 
     private fun showMap(style: String) {
         mapView.getMapAsync { map ->
-            allowZoomOut(map)
+            limitCamera(map)
             map.setStyle(Style.Builder().fromJson(style)) {
                 showPosition(map, it)
                 Log.i(TAG, "Style loaded")
@@ -448,6 +463,7 @@ class MapActivity : Activity() {
         updateRail()
         if (component == null) return
         val map = map ?: return
+        limitCamera(map)
         map.uiSettings.isTiltGesturesEnabled = mode == ViewMode.FOLLOW_3D // The other views are flat.
         // Buildings stand up only in the tilted view; the flat ones show their footprints.
         val buildings = PropertyFactory.visibility(if (mode == ViewMode.FOLLOW_3D) Property.VISIBLE else Property.NONE)
@@ -716,7 +732,10 @@ class MapActivity : Activity() {
         val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         const val AHEAD_SHARE = 0.4
         const val MIN_ZOOM = 9.0
-        const val WORLD_MIN_ZOOM = 1.0
+        const val WORLD_MIN_ZOOM = 3.0
+        const val WORLD_MIN_ZOOM_3D = 6.0
+        const val MAX_LATITUDE = 75.0
+        const val TILE_DP = 512 // The width of the whole world at zoom 0.
         const val VIEW_MILLIS = 750
         const val TURN_MILLIS = 800L
         const val CAR_IMAGE = "car"
