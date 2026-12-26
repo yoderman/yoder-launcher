@@ -15,11 +15,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import kotlin.math.max
 import kotlin.math.roundToInt
-
-class Category(val label: Int, val icon: Int)
 
 /**
  * The two-pane page under a title bar: categories on the left (30% of the width), the chosen one's
@@ -35,8 +32,8 @@ class SplitView(
 ) : LinearLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
-    private val rows = mutableListOf<View>()
     private val scroll = ScrollView(context)
+    private val list: CategoryList
     private val column = ScrollColumn(context, scroll, u)
 
     /** Holds the content and anything laid over it, such as a dialog. */
@@ -49,33 +46,7 @@ class SplitView(
         )
         isClickable = true // Touches must not fall through to the map.
 
-        val list = LinearLayout(context).apply {
-            orientation = VERTICAL
-            setBackgroundColor(Color.rgb(53, 52, 63))
-            val top = (u * 3.5f).roundToInt()
-            setPadding(0, top, 0, 0)
-            setOnApplyWindowInsetsListener { view, insets ->
-                view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, top, 0, 0)
-                insets
-            }
-        }
-        categories.forEachIndexed { index, category ->
-            val row = LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding((u * 3).roundToInt(), 0, (u * 2).roundToInt(), 0)
-                val size = (u * 6).roundToInt()
-                addView(ImageView(context).apply { setImageResource(category.icon) }, LayoutParams(size, size))
-                addView(TextView(context).apply {
-                    setText(category.label)
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
-                    setTextColor(Color.rgb(243, 242, 255))
-                    setPadding((u * 2.4f).roundToInt(), 0, 0, 0)
-                })
-                setOnClickListener { select(index) }
-            }
-            rows += row
-            list.addView(row, LayoutParams(MATCH_PARENT, (u * 12.6f).roundToInt()))
-        }
+        list = CategoryList(context, categories, onSelect)
         addView(list, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
 
         scroll.isFillViewport = true // Lets a short page pin its buttons to the bottom.
@@ -106,19 +77,24 @@ class SplitView(
         addView(edge, LayoutParams(max((u * 12).roundToInt(), metrics.sidePadding), MATCH_PARENT))
     }
 
-    fun select(index: Int) {
-        rows.forEachIndexed { i, row ->
-            row.setBackgroundColor(if (i == index) Color.rgb(99, 96, 122) else Color.TRANSPARENT)
-        }
-        onSelect(index)
+    fun select(index: Int) = list.select(index)
+
+    /** Back to the first page of categories, with the first one chosen. */
+    fun reset() {
+        list.rewind()
+        list.select(0)
     }
 
-    /** Replaces the right-hand content, scrolled to the top. */
-    fun show(content: View) {
+    val scrolledTo get() = scroll.scrollY
+
+    /** Replaces the right-hand content, scrolled to [at]. */
+    fun show(content: View, at: Int = 0) {
         scroll.removeAllViews()
         scroll.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        scroll.scrollTo(0, 0)
-        scroll.post { column.invalidate() }
+        scroll.post {
+            scroll.scrollTo(0, at)
+            column.invalidate()
+        }
     }
 
     /** A thumb and two arrows that page by a screenful; draws nothing when everything fits. */
@@ -147,9 +123,11 @@ class SplitView(
             val arrow = u * 1.8f
             paint.strokeWidth = u * 0.6f
             for ((y, up) in listOf(u * 5 to 1, height - u * 5 to -1)) {
+                paint.alpha = if (if (up == 1) scroll.scrollY > 0 else scroll.scrollY < overflow) 255 else 80
                 canvas.drawLine(x - arrow, y + up * arrow / 2, x, y - up * arrow / 2, paint)
                 canvas.drawLine(x, y - up * arrow / 2, x + arrow, y + up * arrow / 2, paint)
             }
+            paint.alpha = 255
             val track = height - u * 20
             val thumb = track * scroll.height / (scroll.height + overflow)
             val top = u * 10 + (track - thumb) * scroll.scrollY / overflow
