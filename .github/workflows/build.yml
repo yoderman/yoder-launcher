@@ -65,7 +65,7 @@ jobs:
           grep -q lib/armeabi-v7a/libmaplibre.so contents.txt
           gh release create "v$GITHUB_RUN_NUMBER" yoder.apk --latest --target "$GITHUB_SHA" \
             --title "Yoder Launcher $GITHUB_RUN_NUMBER" \
-            --notes "Map data © OpenMapTiles © OpenStreetMap contributors."
+            --notes-file release-notes.txt
 
       # The emulator check is run by hand (Actions > Build > Run workflow).
       - name: Allow hardware acceleration
