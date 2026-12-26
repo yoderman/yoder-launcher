@@ -1,9 +1,11 @@
 package io.github.yoderman.yoderlauncher
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
@@ -25,6 +27,8 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponent
 import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentConstants
+import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnCameraTrackingChangedListener
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -34,9 +38,12 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.gestures.RotateGestureDetector
 import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
@@ -75,6 +82,11 @@ class MapActivity : Activity() {
     private lateinit var mapControls: View
     private lateinit var menu: View
     private lateinit var setup: SetupView
+    private lateinit var carIcon: CarIcon
+    private var shownHeading = 0f // Eases towards [heading], for the icon.
+    private var turning: ValueAnimator? = null
+    private var drawnHeading = Float.NaN
+    private var drawnTilt = Float.NaN
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +112,7 @@ class MapActivity : Activity() {
         val preferences = getPreferences(MODE_PRIVATE)
         mode = ViewMode.entries.firstOrNull { it.name == preferences.getString(PREF_MODE, null) } ?: ViewMode.FOLLOW_2D
         metrics = ScreenMetrics(this)
+        carIcon = CarIcon(metrics.u)
         rail = MapRail(this, ::onViewButton, ::zoom)
         updateRail()
 
@@ -258,23 +271,48 @@ class MapActivity : Activity() {
     }
 
     /**
-     * Adds the position dot, and keeps the map centred on it, turned the way the car is heading, until
+     * Adds the car, and keeps the map centred on it, turned the way the car is heading, until
      * the user moves, turns or zooms the map.
      */
     @SuppressLint("MissingPermission") // Positions are fed in by hand, only once permission is granted.
     private fun showPosition(map: MapLibreMap, style: Style) {
+        // The car's picture is our own, redrawn as it turns; the library's other parts are blanked.
+        style.addImage(CAR_IMAGE, carIcon.draw(0f, 0f))
+        style.addImage(BLANK_IMAGE, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
         val component = map.locationComponent
         component.activateLocationComponent(
             LocationComponentActivationOptions.builder(this, style)
                 .useDefaultLocationEngine(false)
+                .locationComponentOptions(
+                    LocationComponentOptions.builder(this)
+                        .foregroundName(CAR_IMAGE)
+                        .foregroundStaleName(CAR_IMAGE)
+                        .backgroundName(BLANK_IMAGE)
+                        .backgroundStaleName(BLANK_IMAGE)
+                        .bearingName(BLANK_IMAGE)
+                        .accuracyAlpha(0f)
+                        .elevation(0f)
+                        .enableStaleState(false)
+                        .minZoomIconScale(1f)
+                        .maxZoomIconScale(1f)
+                        .build(),
+                )
                 .build(),
         )
         component.isLocationComponentEnabled = true
         component.renderMode = RenderMode.NORMAL
+        // The picture already shows the heading and tilt, so it has to face the screen unturned.
+        style.getLayer(LocationComponentConstants.FOREGROUND_LAYER)?.setProperties(
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
+            PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+            PropertyFactory.iconRotate(0f),
+            PropertyFactory.iconOffset(arrayOf(0f, 0f)),
+        )
+        map.addOnCameraMoveListener(::updateCarIcon)
         component.addOnCameraTrackingChangedListener(object : OnCameraTrackingChangedListener {
             override fun onCameraTrackingDismissed() = showMoved()
 
-            override fun onCameraTrackingChanged(currentMode: Int) {}
+            override fun onCameraTrackingChanged(currentMode: Int) = updateCarIcon()
         })
         location = component
         this.map = map
@@ -295,6 +333,39 @@ class MapActivity : Activity() {
         // Catches the tap zooms, which the two listeners above don't see.
         map.addOnCameraMoveStartedListener { reason ->
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) stopFollowing()
+        }
+    }
+
+    /** Redraws the car when its direction on the screen or the map's tilt has changed. */
+    private fun updateCarIcon() {
+        val map = map ?: return
+        val style = map.style?.takeIf { it.isFullyLoaded } ?: return
+        val camera = map.cameraPosition
+        // While the map turns with the car, the car points straight up.
+        val facing = if (location?.cameraMode == CameraMode.TRACKING_GPS) {
+            0f
+        } else {
+            (shownHeading - camera.bearing.toFloat()).mod(360f)
+        }
+        val tilt = camera.tilt.toFloat()
+        if (abs(facing - drawnHeading) < 1f && abs(tilt - drawnTilt) < 1f) return
+        drawnHeading = facing
+        drawnTilt = tilt
+        style.addImage(CAR_IMAGE, carIcon.draw(facing, tilt))
+    }
+
+    private fun turnCarTo(target: Float) {
+        turning?.cancel()
+        val from = shownHeading
+        val sweep = (target - from + 180f).mod(360f) - 180f // The short way round.
+        if (sweep == 0f) return
+        turning = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = TURN_MILLIS
+            addUpdateListener {
+                shownHeading = (from + sweep * it.animatedFraction).mod(360f)
+                updateCarIcon()
+            }
+            start()
         }
     }
 
@@ -419,6 +490,7 @@ class MapActivity : Activity() {
         lastFix = shown
         updateRail()
         location?.forceLocationUpdate(shown)
+        turnCarTo(heading)
 
         val onMap = fix.latitude in SOUTH..NORTH && fix.longitude in WEST..EAST
         when {
@@ -544,6 +616,8 @@ class MapActivity : Activity() {
     }
 
     override fun onDestroy() {
+        turning?.cancel()
+        map = null // Nothing redraws the car from here on.
         mapView.onDestroy()
         super.onDestroy()
     }
@@ -569,6 +643,9 @@ class MapActivity : Activity() {
         const val AHEAD_SHARE = 0.4
         const val MIN_ZOOM = 9.0
         const val VIEW_MILLIS = 750
+        const val TURN_MILLIS = 800L
+        const val CAR_IMAGE = "car"
+        const val BLANK_IMAGE = "car-blank"
         const val MOVING_SPEED = 1f // Metres per second, a slow walk.
 
         // The area the bundled map covers; matches ci/make-map.sh.
