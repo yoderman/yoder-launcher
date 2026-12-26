@@ -20,8 +20,12 @@ android {
         targetSdk = 28
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "0.3.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
-        // armeabi-v7a is the head unit, x86_64 is the CI emulator.
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
+        // One universal APK: armeabi-v7a is the head unit, arm64-v8a newer phones. The CI emulator
+        // also needs x86_64, which is left out of releases to keep them small.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            if (System.getenv("EMULATOR_BUILD") == "true") abiFilters += "x86_64"
+        }
     }
 
     signingConfigs {
@@ -37,9 +41,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true // Strips unused code.
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (signingKeyFile != null) "release" else "debug")
         }
+    }
+
+    // Compressed, the APK is less than half the size; Android unpacks what it needs when installing.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        dex { useLegacyPackaging = true }
     }
 
     compileOptions {

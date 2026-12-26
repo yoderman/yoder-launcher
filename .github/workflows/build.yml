@@ -42,6 +42,8 @@ jobs:
       - name: Build
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          # A run started by hand is for the emulator, and is never released.
+          EMULATOR_BUILD: ${{ github.event_name == 'workflow_dispatch' }}
         run: ./gradlew --no-daemon lintRelease assembleRelease
 
       - uses: actions/upload-artifact@v7
@@ -52,7 +54,7 @@ jobs:
 
       # The tag is v<version code>, and the file name stays the same so the latest-release link does too.
       - name: Publish a release
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
