@@ -27,8 +27,8 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val rowHeight = (u * 12.6f).roundToInt()
-    private val top = (u * 3.5f).roundToInt()
-    private val slots = ((metrics.height - metrics.barHeight - top) / rowHeight).coerceAtLeast(3)
+    private val headroom = (u * 3.5f).roundToInt()
+    private val slots = ((metrics.height - metrics.barHeight - headroom) / rowHeight).coerceAtLeast(3)
     private var first = 0
     private var selected = 0
     private var downAt = 0f
@@ -37,9 +37,9 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         orientation = VERTICAL
         setBackgroundColor(Color.rgb(53, 52, 63))
         isClickable = true
-        setPadding(0, top, 0, 0)
+        setPadding(0, headroom, 0, 0)
         setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, top, 0, 0)
+            view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, headroom, 0, 0)
             insets
         }
         build()
