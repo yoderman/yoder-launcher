@@ -15,11 +15,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.yoderman.yoderlauncher.maptest"
+        applicationId = "io.github.yoderman.yoderlauncher"
         minSdk = 28
         targetSdk = 28
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.2.0"
+        versionName = "0.3.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         // armeabi-v7a is the head unit, x86_64 is the CI emulator.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
@@ -28,9 +28,9 @@ android {
         if (signingKeyFile != null) {
             create("release") {
                 storeFile = file(signingKeyFile)
-                storePassword = System.getenv("SIGNING_KEY_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "yoder"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
             }
         }
     }

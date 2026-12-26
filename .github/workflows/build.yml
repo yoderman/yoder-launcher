@@ -2,10 +2,11 @@ name: Build
 
 on:
   push:
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
-  contents: write # to publish a pre-release
+  contents: write # to publish a release
 
 jobs:
   apk:
@@ -29,19 +30,18 @@ jobs:
         if: steps.map.outputs.cache-hit != 'true'
         run: ci/make-map.sh
 
-      # Optional. Until these secrets exist, the APK is signed with a throwaway key.
+      # Without the secrets (a fork, say) the APK is signed with a throwaway key and never released.
       - name: Load signing key
         env:
           KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
         if: ${{ env.KEY_BASE64 != '' }}
         run: |
-          echo "$KEY_BASE64" | base64 -d > "$RUNNER_TEMP/signing.jks"
-          echo "SIGNING_KEY_FILE=$RUNNER_TEMP/signing.jks" >> "$GITHUB_ENV"
+          echo "$KEY_BASE64" | base64 -d > "$RUNNER_TEMP/signing.p12"
+          echo "SIGNING_KEY_FILE=$RUNNER_TEMP/signing.p12" >> "$GITHUB_ENV"
 
       - name: Build
         env:
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew --no-daemon lintRelease assembleRelease
 
       - uses: actions/upload-artifact@v7
@@ -50,29 +50,31 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
-      # A commit message containing [publish] makes the APK a public download and skips the emulator.
-      - name: Publish a pre-release
-        if: contains(github.event.head_commit.message, '[publish]')
+      # The app's updater reads the latest release: the tag is v<version code> and the file yoder.apk.
+      - name: Publish a release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk map.apk
-          unzip -l map.apk | tee contents.txt | grep libmaplibre.so
+          [ -n "${SIGNING_KEY_FILE:-}" ] || { echo "No signing key; not releasing."; exit 1; }
+          cp app/build/outputs/apk/release/app-release.apk yoder.apk
+          unzip -l yoder.apk > contents.txt
           grep -q lib/arm64-v8a/libmaplibre.so contents.txt
           grep -q lib/armeabi-v7a/libmaplibre.so contents.txt
-          gh release create "t$GITHUB_RUN_NUMBER" map.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Colorado Springs map $GITHUB_RUN_NUMBER" \
-            --notes "Offline Colorado Springs map with live location. Not tested on a device before publishing. Map data © OpenMapTiles © OpenStreetMap contributors."
+          gh release create "v$GITHUB_RUN_NUMBER" yoder.apk --latest --target "$GITHUB_SHA" \
+            --title "Yoder Launcher $GITHUB_RUN_NUMBER" \
+            --notes "Map data © OpenMapTiles © OpenStreetMap contributors."
 
+      # The emulator check is run by hand (Actions > Build > Run workflow).
       - name: Allow hardware acceleration
-        if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
+        if: github.event_name == 'workflow_dispatch'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Run on an Android 9 emulator
-        if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
+        if: github.event_name == 'workflow_dispatch'
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 28

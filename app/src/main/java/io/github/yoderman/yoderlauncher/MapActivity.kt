@@ -37,7 +37,7 @@ import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
-class MapTestActivity : Activity() {
+class MapActivity : Activity() {
     private lateinit var mapView: MapView
     private lateinit var status: TextView
     private lateinit var gpsStatus: TextView
@@ -66,6 +66,11 @@ class MapTestActivity : Activity() {
         mapView = MapView(this, options)
         mapView.onCreate(savedInstanceState)
         status = overlayLabel(getString(R.string.preparing))
+        val updater = Updater(this)
+        val updateButton = Button(this).apply {
+            setText(R.string.update_check)
+            setOnClickListener { updater.check(asked = true) }
+        }
         val credit = overlayLabel(getString(R.string.map_credit))
 
         gpsStatus = overlayLabel(getString(R.string.gps_waiting)).apply { textSize = 16f }
@@ -84,6 +89,7 @@ class MapTestActivity : Activity() {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(credit, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(updateButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
             addView(followButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
                 val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
@@ -118,6 +124,8 @@ class MapTestActivity : Activity() {
             }
         }
 
+        updater.check(asked = false)
+
         if (!hasLocationPermission()) {
             requestPermissions(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -145,7 +153,7 @@ class MapTestActivity : Activity() {
             map.setStyle(Style.Builder().fromJson(style)) {
                 showPosition(map, it)
                 Log.i(TAG, "Style loaded")
-                status.setText(R.string.fps_idle)
+                status.visibility = View.GONE // Comes back with the frame rate once the map moves.
                 map.setOnFpsChangedListener(FrameRate()::onFrame)
             }
         }
@@ -260,6 +268,7 @@ class MapTestActivity : Activity() {
     private fun showError(message: String) {
         Log.e(TAG, "Map failed: $message")
         status.text = getString(R.string.load_failed, message)
+        status.visibility = View.VISIBLE
     }
 
     private fun overlayLabel(label: String) = TextView(this).apply {
@@ -290,7 +299,10 @@ class MapTestActivity : Activity() {
             val lowest = recent.min().roundToInt()
             recent.clear()
             Log.i(TAG, "$average fps, lowest $lowest")
-            runOnUiThread { status.text = getString(R.string.fps, average, lowest) }
+            runOnUiThread {
+                status.text = getString(R.string.fps, average, lowest)
+                status.visibility = View.VISIBLE
+            }
         }
     }
 
@@ -334,7 +346,7 @@ class MapTestActivity : Activity() {
     }
 
     private companion object {
-        const val TAG = "YoderMapTest"
+        const val TAG = "YoderMap"
         const val TILES = "colorado-springs.mbtiles"
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0

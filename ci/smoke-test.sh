@@ -4,7 +4,7 @@ set -euo pipefail
 
 apk=$1
 out=$2
-package=io.github.yoderman.yoderlauncher.maptest
+package=io.github.yoderman.yoderlauncher
 mkdir -p "$out"
 trap 'adb logcat -d > "$out/logcat.txt"' EXIT
 
@@ -12,11 +12,11 @@ fail() {
   echo "FAIL: $1"
   shot failure || true
   # The app's own messages, MapLibre's (Mbgl) and any crash, without the system's chatter.
-  adb logcat -d | grep -E "YoderMapTest|Mbgl|AndroidRuntime|DEBUG  *:|libc  *:|EGL|$package" | tail -150 || true
+  adb logcat -d | grep -E "YoderMap|Mbgl|AndroidRuntime|DEBUG  *:|libc  *:|EGL|$package" | tail -150 || true
   exit 1
 }
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
-idle_count() { adb logcat -d -s YoderMapTest | grep -c "Map idle" || true; }
+idle_count() { adb logcat -d -s YoderMap | grep -c "Map idle" || true; }
 wait_idle() { # Waits until the map has finished drawing more often than $1 times.
   for _ in $(seq 45); do
     [ "$(idle_count)" -gt "$1" ] && return
@@ -33,7 +33,7 @@ adb install -g "$apk" # -g grants location, so no permission dialog covers the m
 sleep 5
 adb logcat -c
 
-adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapTestActivity"
+adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapActivity"
 wait_idle 0
 shot 1-start
 
@@ -47,11 +47,11 @@ shot 2-panned
 # Relaunch, which reuses the map file copied on first launch.
 before=$(idle_count)
 adb shell am force-stop "$package"
-adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapTestActivity"
+adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapActivity"
 wait_idle "$before"
 shot 3-relaunched
 
 adb shell pidof "$package" > /dev/null || fail "the app is not running"
 if adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal|Map failed"; then fail "the app reported an error"; fi
-adb logcat -d -s YoderMapTest
+adb logcat -d -s YoderMap
 echo PASS

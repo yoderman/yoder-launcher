@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Yoder Map</string>
+    <string name="app_name">Yoder Launcher</string>
     <string name="map_credit">© OpenMapTiles © OpenStreetMap contributors</string>
     <string name="preparing">Preparing map…</string>
-    <string name="fps_idle">Move the map to measure speed</string>
     <string name="fps">%1$d fps, lowest %2$d</string>
     <string name="load_failed">Map failed to load: %1$s</string>
     <string name="follow">Follow me</string>
@@ -13,4 +12,13 @@
     <string name="no_gps">This device has no GPS</string>
     <string name="no_permission">Allow precise location in Android settings to see where you are</string>
     <string name="outside_map">You are outside the Colorado Springs map</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_check_failed">Couldn\'t check for updates. Is there an internet connection?</string>
+    <string name="update_available">Version %1$d is available.</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_failed">The update didn\'t install</string>
 </resources>

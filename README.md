@@ -5,9 +5,13 @@ Android 9 (minSdk 28) and is first being built for an Atoto A5L.
 
 ## Where it stands
 
-Right now the app is only a **map**: a full-screen, north-up map of the Colorado Springs area that
-works with no internet connection and follows your GPS position. Drag the map to look around, and tap
-**Follow me** to return. The corner readout shows the frame rate while the map moves.
+So far it is a full-screen, north-up map of the Colorado Springs area that works with no internet
+connection and follows your GPS position. Drag the map to look around, and tap **Follow me** to return.
+
+**[Download the latest APK](https://github.com/yoderman/yoder-launcher/releases/latest/download/yoder.apk)**
+
+The app checks this repository's releases for a newer version when it opens, and when you tap
+**Check for updates**. It contacts nothing else.
 
 - Map drawing: [MapLibre Native](https://github.com/maplibre/maplibre-native), OpenGL ES build
 - Map data: [OpenMapTiles](https://openmaptiles.org/) schema, made from the Geofabrik Colorado extract
@@ -17,8 +21,7 @@ works with no internet connection and follows your GPS position. Drag the map to
 
 ## Building
 
-GitHub Actions builds the APK on every push, then opens it on an Android 9 emulator at 1024x600.
-Download the APK from the run's **apk** artifact.
+GitHub Actions builds the APK on every push, and each build from `main` becomes a release.
 
 To build it yourself, with JDK 17, the Android SDK and Docker:
 
@@ -29,10 +32,9 @@ The first build downloads the map fonts, and checks them against a fixed checksu
 
 ## Signing
 
-Never commit a signing key or its password; this repository is public. Builds use a throwaway key
-unless these repository secrets are set: `SIGNING_KEY_BASE64`, `SIGNING_KEY_ALIAS` and
-`SIGNING_KEY_PASSWORD`. An app signed with one key can't be updated by a build signed with another, so
-uninstall the old one first.
+Never commit a signing key or its password; this repository is public. Releases are signed with a
+PKCS12 key, alias `yoder`, held in the repository secrets `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD`.
+Keep a copy of both: an installed app can't be updated by a build signed with a different key.
 
 ## Credits
 
