@@ -1,1 +1,1 @@
-Setup, with in-app software update.
+Fixes the view button: one tap now changes the view, and the map keeps following.
