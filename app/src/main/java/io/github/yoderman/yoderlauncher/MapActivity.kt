@@ -23,13 +23,14 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponent
 import org.maplibre.android.location.LocationComponentActivationOptions
-import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnCameraTrackingChangedListener
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.gestures.RotateGestureDetector
+import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.Style
 import java.io.File
 import java.io.IOException
@@ -46,6 +47,7 @@ class MapActivity : Activity() {
     private var location: LocationComponent? = null
     private var lastFix: Location? = null
     private var lastGpsFixAt = 0L
+    private var heading = 0f // Degrees from north; kept while stopped.
     private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,8 +61,8 @@ class MapActivity : Activity() {
             .camera(CameraPosition.Builder().target(COLORADO_SPRINGS).zoom(START_ZOOM).build())
             .logoEnabled(false)
             .attributionEnabled(false) // The credit label below is always visible instead.
-            // North stays up until the heading-up and 3D views exist.
-            .rotateGesturesEnabled(false)
+            // The compass would be a second, different way back to north up.
+            .compassEnabled(false)
             .tiltGesturesEnabled(false)
             .minZoomPreference(MIN_ZOOM)
         mapView = MapView(this, options)
@@ -73,7 +75,8 @@ class MapActivity : Activity() {
             setText(R.string.follow)
             visibility = View.GONE
             setOnClickListener {
-                location?.cameraMode = CameraMode.TRACKING
+                // Recentres, turns to the car's heading and returns to the usual zoom in one move.
+                location?.setCameraMode(CameraMode.TRACKING_GPS, FOLLOW_MILLIS, START_ZOOM, null, null, null)
                 visibility = View.GONE
             }
         }
@@ -151,20 +154,21 @@ class MapActivity : Activity() {
         }
     }
 
-    /** Adds the position dot, and keeps the map centred on it until the user drags the map. */
+    /**
+     * Adds the position dot, and keeps the map centred on it, turned the way the car is heading, until
+     * the user moves, turns or zooms the map.
+     */
     @SuppressLint("MissingPermission") // Positions are fed in by hand, only once permission is granted.
     private fun showPosition(map: MapLibreMap, style: Style) {
         val component = map.locationComponent
         component.activateLocationComponent(
             LocationComponentActivationOptions.builder(this, style)
-                // Pinching to zoom keeps following; only a drag stops it.
-                .locationComponentOptions(LocationComponentOptions.builder(this).trackingGesturesManagement(true).build())
                 .useDefaultLocationEngine(false)
                 .build(),
         )
         component.isLocationComponentEnabled = true
         component.renderMode = RenderMode.NORMAL
-        component.cameraMode = CameraMode.TRACKING
+        component.cameraMode = CameraMode.TRACKING_GPS
         component.addOnCameraTrackingChangedListener(object : OnCameraTrackingChangedListener {
             override fun onCameraTrackingDismissed() {
                 followButton.visibility = View.VISIBLE
@@ -174,6 +178,27 @@ class MapActivity : Activity() {
         })
         location = component
         lastFix?.let(component::forceLocationUpdate)
+
+        // A drag already stops following; turning and zooming have to be told to.
+        map.addOnRotateListener(object : MapLibreMap.OnRotateListener {
+            override fun onRotateBegin(detector: RotateGestureDetector) = stopFollowing()
+            override fun onRotate(detector: RotateGestureDetector) {}
+            override fun onRotateEnd(detector: RotateGestureDetector) {}
+        })
+        map.addOnScaleListener(object : MapLibreMap.OnScaleListener {
+            override fun onScaleBegin(detector: StandardScaleGestureDetector) = stopFollowing()
+            override fun onScale(detector: StandardScaleGestureDetector) {}
+            override fun onScaleEnd(detector: StandardScaleGestureDetector) {}
+        })
+        // Catches the tap zooms, which the two listeners above don't see.
+        map.addOnCameraMoveStartedListener { reason ->
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) stopFollowing()
+        }
+    }
+
+    private fun stopFollowing() {
+        location?.cameraMode = CameraMode.NONE
+        followButton.visibility = View.VISIBLE
     }
 
     // Android 9 calls all of these, so none can be left to the newer SDK's default versions.
@@ -198,8 +223,13 @@ class MapActivity : Activity() {
         } else if (lastGpsFixAt != 0L && fix.elapsedRealtimeNanos - lastGpsFixAt < GPS_STALE_NANOS) {
             return
         }
-        lastFix = fix
-        location?.forceLocationUpdate(fix)
+        // A GPS bearing means nothing when standing still, so the last one from moving is kept.
+        if (fix.provider == LocationManager.GPS_PROVIDER && fix.hasBearing() && fix.speed >= MOVING_SPEED) {
+            heading = fix.bearing
+        }
+        val shown = Location(fix).apply { bearing = heading }
+        lastFix = shown
+        location?.forceLocationUpdate(shown)
 
         val onMap = fix.latitude in SOUTH..NORTH && fix.longitude in WEST..EAST
         when {
@@ -343,6 +373,8 @@ class MapActivity : Activity() {
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0
         const val MIN_ZOOM = 9.0
+        const val FOLLOW_MILLIS = 750L
+        const val MOVING_SPEED = 1f // Metres per second, a slow walk.
 
         // The area the bundled map covers; matches ci/make-map.sh.
         const val WEST = -105.15
