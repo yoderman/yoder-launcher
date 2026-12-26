@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to publish a pre-release
 
 jobs:
   apk:
@@ -40,13 +40,29 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
+      # A commit message containing [publish] makes the APK a public download and skips the emulator.
+      - name: Publish a pre-release
+        if: contains(github.event.head_commit.message, '[publish]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk map.apk
+          unzip -l map.apk | tee contents.txt | grep libmaplibre.so
+          grep -q lib/arm64-v8a/libmaplibre.so contents.txt
+          grep -q lib/armeabi-v7a/libmaplibre.so contents.txt
+          gh release create "t$GITHUB_RUN_NUMBER" map.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Map test $GITHUB_RUN_NUMBER" \
+            --notes "Offline Zurich map test. Experimental: the emulator check has not passed yet."
+
       - name: Allow hardware acceleration
+        if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Run on an Android 9 emulator
+        if: ${{ !contains(github.event.head_commit.message, '[publish]') }}
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 28
