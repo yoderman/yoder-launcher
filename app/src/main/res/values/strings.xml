@@ -5,16 +5,13 @@
     <string name="preparing">Preparing map…</string>
     <string name="fps">%1$d fps, lowest %2$d</string>
     <string name="load_failed">Map failed to load: %1$s</string>
-    <string name="view_north">North up</string>
-    <string name="view_follow">Heading up</string>
-    <string name="view_3d">3D</string>
-    <string name="view_recenter">Re-center</string>
     <string name="gps_waiting">Waiting for GPS…</string>
     <string name="gps_rough">Rough position, waiting for GPS…</string>
     <string name="gps_off">Location is turned off in Android settings</string>
     <string name="no_gps">This device has no GPS</string>
     <string name="no_permission">Allow precise location in Android settings to see where you are</string>
     <string name="outside_map">You are outside the Colorado Springs map</string>
+    <string name="home_title">Home</string>
     <string name="menu_title">Menu</string>
     <string name="menu_destination">Destination</string>
     <string name="menu_audio">Audio</string>
@@ -23,4 +20,8 @@
     <string name="menu_info">Info</string>
     <string name="menu_setup">Setup</string>
     <string name="menu_display">Display</string>
+    <string name="widget_audio_idle">Nothing playing</string>
+    <string name="widget_weather">Weather</string>
+    <string name="widget_weather_temperature">--°</string>
+    <string name="widget_weather_note">Not connected yet</string>
 </resources>

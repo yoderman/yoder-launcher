@@ -25,7 +25,13 @@ class MenuItem(val label: Int, val icon: Int, val open: (() -> Unit)? = null)
  * dimmed. [footer] is the small print in the bottom left corner.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class MenuView(context: Context, title: Int, items: List<MenuItem>, footer: Int) : FrameLayout(context) {
+class MenuView(
+    context: Context,
+    title: Int,
+    items: List<MenuItem>,
+    footer: Int,
+    onTitle: () -> Unit,
+) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
 
     init {
@@ -35,7 +41,7 @@ class MenuView(context: Context, title: Int, items: List<MenuItem>, footer: Int)
         val u = metrics.u
         val mu = metrics.menuUnit
 
-        addView(TitleBar(context, title), LayoutParams(MATCH_PARENT, metrics.barHeight))
+        addView(TitleBar(context, title, onTitle), LayoutParams(MATCH_PARENT, metrics.barHeight))
 
         val grid = GridLayout(context).apply {
             columnCount = COLUMNS
@@ -83,6 +89,7 @@ class MenuView(context: Context, title: Int, items: List<MenuItem>, footer: Int)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
             setTextColor(INK)
             includeFontPadding = false
+            gravity = Gravity.CENTER_HORIZONTAL // The label is as wide as the tile.
         })
         isClickable = true
         setOnClickListener { item.open?.invoke() }

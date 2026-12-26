@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -31,14 +32,18 @@ class ScreenMetrics(context: Context) {
     val menuUnit: Float
     val barHeight: Int
     val sidePadding: Int
+    val width: Int
+    val height: Int
 
     init {
         val screen = DisplayMetrics()
         @Suppress("DEPRECATION") // The replacement needs Android 11.
         context.getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
-        u = min(screen.widthPixels, screen.heightPixels) / 100f
+        width = max(screen.widthPixels, screen.heightPixels)
+        height = min(screen.widthPixels, screen.heightPixels)
+        u = height / 100f
         // Capped by width too, so the four tiles always fit on a squarer screen.
-        menuUnit = min(u, max(screen.widthPixels, screen.heightPixels) * 0.00586f)
+        menuUnit = min(u, width * 0.00586f)
         barHeight = (u * 14).roundToInt()
         sidePadding = max(u * 2.4f, 16 * screen.density).roundToInt() // Clear of rounded corners.
     }
@@ -54,20 +59,38 @@ fun android.view.View.padClearOfCutout(left: Int, right: Int) {
     }
 }
 
-/** The black bar with the page's title. The clock and status icons are drawn over its right end. */
-@SuppressLint("ViewConstructor") // Only ever built in code.
-class TitleBar(context: Context, title: Int) : FrameLayout(context) {
+/**
+ * The black bar with the page's title, which is also a button. The clock and status icons are drawn
+ * over the bar's right end.
+ */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Built in code; the touch listener only dims.
+class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(context) {
     init {
         val metrics = ScreenMetrics(context)
         setBackgroundColor(Color.BLACK)
-        padClearOfCutout(max((metrics.u * 2).roundToInt(), metrics.sidePadding), metrics.sidePadding)
+        padClearOfCutout(0, metrics.sidePadding)
         addView(TextView(context).apply {
             setText(title)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.u * 6.9f)
             setTextColor(Color.rgb(244, 244, 246))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START))
+            // The touch target is the bar's full height and a little wider than the word.
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                max((metrics.u * 2).roundToInt(), metrics.sidePadding), 0, (metrics.u * 4).roundToInt(), 0,
+            )
+            isClickable = true
+            setOnClickListener { onTitle() }
+            setOnTouchListener { view, event ->
+                // Dims while held.
+                view.alpha = when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> 0.55f
+                    else -> 1f
+                }
+                false
+            }
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.START))
     }
 }
 
