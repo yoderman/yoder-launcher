@@ -78,12 +78,31 @@ class MapTestActivity : Activity() {
             }
         }
 
-        setContentView(FrameLayout(this).apply {
-            addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The labels and button sit in their own layer, which keeps clear of cutouts and rounded corners
+        // while the map runs edge to edge beneath.
+        val overlay = FrameLayout(this).apply {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(credit, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             addView(followButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
+                val cutout = insets.displayCutout
+                view.setPadding(
+                    margin + (cutout?.safeInsetLeft ?: 0),
+                    margin + (cutout?.safeInsetTop ?: 0),
+                    margin + (cutout?.safeInsetRight ?: 0),
+                    margin + (cutout?.safeInsetBottom ?: 0),
+                )
+                insets
+            }
+        }
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         })
 
         mapView.addOnDidFailLoadingMapListener { showError(it) }
@@ -105,6 +124,20 @@ class MapTestActivity : Activity() {
                 LOCATION_REQUEST,
             )
         }
+    }
+
+    /** Hides the status and navigation bars. A swipe from the edge shows them for a moment. */
+    @Suppress("DEPRECATION") // The replacement needs Android 11.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Android brings the bars back after dialogs and app switches, so hide them on every return.
+        if (!hasFocus) return
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
     private fun showMap(style: String) {
@@ -313,6 +346,7 @@ class MapTestActivity : Activity() {
         const val EAST = -104.50
         const val NORTH = 39.15
 
+        const val CORNER_MARGIN_DP = 16
         const val LOCATION_REQUEST = 1
         const val UPDATE_MILLIS = 1000L
         const val GPS_STALE_NANOS = 10_000_000_000L
