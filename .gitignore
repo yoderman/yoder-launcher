@@ -4,6 +4,7 @@ local.properties
 .idea/
 *.iml
 .kotlin/
+map-data/
 
 # Signing keys never belong in this public repository.
 *.jks

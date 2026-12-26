@@ -15,11 +15,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.yoderman.yoderlauncher.maptest"
+        applicationId = "io.github.yoderman.yoderlauncher"
         minSdk = 28
         targetSdk = 28
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
+        versionName = "0.3.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         // armeabi-v7a is the head unit, x86_64 is the CI emulator.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
@@ -28,9 +28,9 @@ android {
         if (signingKeyFile != null) {
             create("release") {
                 storeFile = file(signingKeyFile)
-                storePassword = System.getenv("SIGNING_KEY_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "yoder"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
             }
         }
     }
@@ -63,10 +63,13 @@ dependencies {
     implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
 }
 
-/** Downloads the Zurich OpenMapTiles sample and the map fonts, which are too big to keep in git. */
+/**
+ * Gathers the map made by ci/make-map.sh and downloads the map fonts. Both are too big to keep in git.
+ */
 abstract class FetchMapData : DefaultTask() {
     @get:Input abstract val url: Property<String>
     @get:Input abstract val sha256: Property<String>
+    @get:InputFile abstract val tiles: RegularFileProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @get:Inject abstract val files: FileSystemOperations
@@ -91,9 +94,9 @@ abstract class FetchMapData : DefaultTask() {
 
         files.sync {
             from(archives.zipTree(zip)) {
-                include("zurich_switzerland.mbtiles")
                 include("fonts/Open Sans Regular/**", "fonts/Open Sans Bold/**", "fonts/Open Sans Italic/**")
             }
+            from(tiles)
             into(outputDir)
         }
         zip.delete()
@@ -101,6 +104,7 @@ abstract class FetchMapData : DefaultTask() {
 }
 
 val fetchMapData = tasks.register<FetchMapData>("fetchMapData") {
+    tiles.set(rootProject.layout.projectDirectory.file("map-data/colorado-springs.mbtiles"))
     url.set("https://github.com/maptiler/tileserver-gl/releases/download/v1.3.0/test_data.zip")
     sha256.set("5aab7976fbedac04122975b34c8bf420fd4947e4503b14e262653694ea611ec0")
 }

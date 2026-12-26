@@ -1,0 +1,360 @@
+package io.github.yoderman.yoderlauncher
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.TextView
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.location.LocationComponent
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentOptions
+import org.maplibre.android.location.OnCameraTrackingChangedListener
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import java.io.File
+import java.io.IOException
+import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+
+/** Shows the bundled Colorado Springs map full screen, following the GPS position. */
+class MapActivity : Activity() {
+    private lateinit var mapView: MapView
+    private lateinit var status: TextView
+    private lateinit var gpsStatus: TextView
+    private lateinit var followButton: Button
+    private lateinit var locationManager: LocationManager
+    private var location: LocationComponent? = null
+    private var lastFix: Location? = null
+    private var lastGpsFixAt = 0L
+    private var started = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        MapLibre.getInstance(this)
+        // A map you are driving with shouldn't let the screen sleep.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        locationManager = getSystemService(LocationManager::class.java)
+
+        val options = MapLibreMapOptions.createFromAttributes(this)
+            .camera(CameraPosition.Builder().target(COLORADO_SPRINGS).zoom(START_ZOOM).build())
+            .logoEnabled(false)
+            .attributionEnabled(false) // The credit label below is always visible instead.
+            // North stays up until the heading-up and 3D views exist.
+            .rotateGesturesEnabled(false)
+            .tiltGesturesEnabled(false)
+            .minZoomPreference(MIN_ZOOM)
+        mapView = MapView(this, options)
+        mapView.onCreate(savedInstanceState)
+        status = overlayLabel(getString(R.string.preparing))
+        val credit = overlayLabel(getString(R.string.map_credit))
+
+        gpsStatus = overlayLabel(getString(R.string.gps_waiting)).apply { textSize = 16f }
+        followButton = Button(this).apply {
+            setText(R.string.follow)
+            visibility = View.GONE
+            setOnClickListener {
+                location?.cameraMode = CameraMode.TRACKING
+                visibility = View.GONE
+            }
+        }
+
+        // The labels and button sit in their own layer, which keeps clear of cutouts and rounded corners
+        // while the map runs edge to edge beneath.
+        val overlay = FrameLayout(this).apply {
+            addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
+            addView(credit, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(followButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
+                val cutout = insets.displayCutout
+                view.setPadding(
+                    margin + (cutout?.safeInsetLeft ?: 0),
+                    margin + (cutout?.safeInsetTop ?: 0),
+                    margin + (cutout?.safeInsetRight ?: 0),
+                    margin + (cutout?.safeInsetBottom ?: 0),
+                )
+                insets
+            }
+        }
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        })
+
+        mapView.addOnDidFailLoadingMapListener { showError(it) }
+        mapView.addOnDidBecomeIdleListener { Log.i(TAG, "Map idle") }
+
+        thread(name = "map-data") {
+            try {
+                val style = loadStyle(copyTiles())
+                runOnUiThread { if (!isDestroyed) showMap(style) }
+            } catch (e: IOException) {
+                Log.e(TAG, "Could not prepare the map", e)
+                runOnUiThread { showError(e.message.orEmpty()) }
+            }
+        }
+
+        if (!hasLocationPermission()) {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                LOCATION_REQUEST,
+            )
+        }
+    }
+
+    /** Hides the status and navigation bars. A swipe from the edge shows them for a moment. */
+    @Suppress("DEPRECATION") // The replacement needs Android 11.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Android brings the bars back after dialogs and app switches, so hide them on every return.
+        if (!hasFocus) return
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    }
+
+    private fun showMap(style: String) {
+        mapView.getMapAsync { map ->
+            map.setStyle(Style.Builder().fromJson(style)) {
+                showPosition(map, it)
+                Log.i(TAG, "Style loaded")
+                status.visibility = View.GONE // Comes back with the frame rate once the map moves.
+                map.setOnFpsChangedListener(FrameRate()::onFrame)
+            }
+        }
+    }
+
+    /** Adds the position dot, and keeps the map centred on it until the user drags the map. */
+    @SuppressLint("MissingPermission") // Positions are fed in by hand, only once permission is granted.
+    private fun showPosition(map: MapLibreMap, style: Style) {
+        val component = map.locationComponent
+        component.activateLocationComponent(
+            LocationComponentActivationOptions.builder(this, style)
+                // Pinching to zoom keeps following; only a drag stops it.
+                .locationComponentOptions(LocationComponentOptions.builder(this).trackingGesturesManagement(true).build())
+                .useDefaultLocationEngine(false)
+                .build(),
+        )
+        component.isLocationComponentEnabled = true
+        component.renderMode = RenderMode.NORMAL
+        component.cameraMode = CameraMode.TRACKING
+        component.addOnCameraTrackingChangedListener(object : OnCameraTrackingChangedListener {
+            override fun onCameraTrackingDismissed() {
+                followButton.visibility = View.VISIBLE
+            }
+
+            override fun onCameraTrackingChanged(currentMode: Int) {}
+        })
+        location = component
+        lastFix?.let(component::forceLocationUpdate)
+    }
+
+    // Android 9 calls all of these, so none can be left to the newer SDK's default versions.
+    private val positionListener = object : LocationListener {
+        override fun onLocationChanged(fix: Location) = onFix(fix)
+        override fun onProviderEnabled(provider: String) {
+            if (provider == LocationManager.GPS_PROVIDER) gpsStatus.setText(R.string.gps_waiting)
+        }
+
+        override fun onProviderDisabled(provider: String) {
+            if (provider == LocationManager.GPS_PROVIDER) showGpsStatus(R.string.gps_off)
+        }
+
+        @Deprecated("Never called from Android 10 on")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+
+    private fun onFix(fix: Location) {
+        // The network position is only a rough stand-in for while GPS has nothing to say.
+        if (fix.provider == LocationManager.GPS_PROVIDER) {
+            lastGpsFixAt = fix.elapsedRealtimeNanos
+        } else if (lastGpsFixAt != 0L && fix.elapsedRealtimeNanos - lastGpsFixAt < GPS_STALE_NANOS) {
+            return
+        }
+        lastFix = fix
+        location?.forceLocationUpdate(fix)
+
+        val onMap = fix.latitude in SOUTH..NORTH && fix.longitude in WEST..EAST
+        when {
+            !onMap -> showGpsStatus(R.string.outside_map)
+            fix.provider != LocationManager.GPS_PROVIDER -> showGpsStatus(R.string.gps_rough)
+            else -> gpsStatus.visibility = View.GONE
+        }
+    }
+
+    private fun showGpsStatus(message: Int) {
+        gpsStatus.setText(message)
+        gpsStatus.visibility = View.VISIBLE
+    }
+
+    private fun hasLocationPermission() =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    private fun startPositionUpdates() {
+        if (!hasLocationPermission()) return
+        val providers = locationManager.allProviders
+        if (LocationManager.GPS_PROVIDER !in providers) {
+            showGpsStatus(R.string.no_gps)
+            return
+        }
+        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) showGpsStatus(R.string.gps_off)
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            if (provider in providers) locationManager.requestLocationUpdates(provider, UPDATE_MILLIS, 0f, positionListener)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode != LOCATION_REQUEST) return
+        if (!hasLocationPermission()) {
+            showGpsStatus(R.string.no_permission)
+            return
+        }
+        showGpsStatus(R.string.gps_waiting)
+        if (started) startPositionUpdates()
+    }
+
+    /** MapLibre reads MBTiles only from a real file, so the bundled map is copied out on first launch. */
+    private fun copyTiles(): File {
+        val target = File(filesDir, TILES)
+        val size = assets.openFd(TILES).use { it.length }
+        if (target.length() == size) return target
+
+        val partial = File(filesDir, "$TILES.part")
+        assets.open(TILES).use { input -> partial.outputStream().use { input.copyTo(it) } }
+        if (!partial.renameTo(target)) throw IOException("Could not save $target")
+        return target
+    }
+
+    private fun loadStyle(tiles: File): String =
+        assets.open("bright/style.json").bufferedReader().use { it.readText() }
+            .replace("mbtiles://{mbtiles}", "mbtiles://${tiles.absolutePath}")
+
+    private fun showError(message: String) {
+        Log.e(TAG, "Map failed: $message")
+        status.text = getString(R.string.load_failed, message)
+        status.visibility = View.VISIBLE
+    }
+
+    private fun overlayLabel(label: String) = TextView(this).apply {
+        text = label
+        textSize = 12f
+        setTextColor(Color.BLACK)
+        setBackgroundColor(Color.argb(200, 255, 255, 255))
+        val pad = (6 * resources.displayMetrics.density).roundToInt()
+        setPadding(pad, pad / 2, pad, pad / 2)
+    }
+
+    /**
+     * Averages the frame rate over recent frames. The map only draws when something changes, so a
+     * long gap means it was standing still and starts a new measurement.
+     */
+    private inner class FrameRate {
+        private val recent = ArrayDeque<Double>()
+
+        fun onFrame(fps: Double) {
+            if (fps < IDLE_FPS) {
+                recent.clear()
+                return
+            }
+            recent.addLast(fps)
+            if (recent.size < WINDOW) return
+            // Average the frame times, not the rates, so slow frames count for the time they took.
+            val average = (recent.size / recent.sumOf { 1 / it }).roundToInt()
+            val lowest = recent.min().roundToInt()
+            recent.clear()
+            Log.i(TAG, "$average fps, lowest $lowest")
+            runOnUiThread {
+                status.text = getString(R.string.fps, average, lowest)
+                status.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        mapView.onStart()
+        started = true
+        startPositionUpdates()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        mapView.onResume()
+    }
+
+    override fun onPause() {
+        mapView.onPause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        started = false
+        locationManager.removeUpdates(positionListener)
+        mapView.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        mapView.onDestroy()
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        mapView.onSaveInstanceState(outState)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        mapView.onLowMemory()
+    }
+
+    private companion object {
+        const val TAG = "YoderMap"
+        const val TILES = "colorado-springs.mbtiles"
+        val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
+        const val START_ZOOM = 15.0
+        const val MIN_ZOOM = 9.0
+
+        // The area the bundled map covers; matches ci/make-map.sh.
+        const val WEST = -105.15
+        const val SOUTH = 38.62
+        const val EAST = -104.50
+        const val NORTH = 39.15
+
+        const val CORNER_MARGIN_DP = 16
+        const val LOCATION_REQUEST = 1
+        const val UPDATE_MILLIS = 1000L
+        const val GPS_STALE_NANOS = 10_000_000_000L
+        const val WINDOW = 20
+        const val IDLE_FPS = 2.0
+    }
+}
