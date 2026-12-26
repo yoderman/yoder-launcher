@@ -8,11 +8,17 @@ package=io.github.yoderman.yoderlauncher.maptest
 mkdir -p "$out"
 trap 'adb logcat -d > "$out/logcat.txt"' EXIT
 
-fail() { echo "FAIL: $1"; adb logcat -d | tail -150; exit 1; }
+fail() {
+  echo "FAIL: $1"
+  shot failure || true
+  # The app's own messages, MapLibre's (Mbgl) and any crash, without the system's chatter.
+  adb logcat -d | grep -E "YoderMapTest|Mbgl|AndroidRuntime|DEBUG  *:|libc  *:|EGL|$package" | tail -150 || true
+  exit 1
+}
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
 idle_count() { adb logcat -d -s YoderMapTest | grep -c "Map idle" || true; }
 wait_idle() { # Waits until the map has finished drawing more often than $1 times.
-  for _ in $(seq 60); do
+  for _ in $(seq 45); do
     [ "$(idle_count)" -gt "$1" ] && return
     sleep 2
   done
