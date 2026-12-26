@@ -1,0 +1,174 @@
+package io.github.yoderman.yoderlauncher
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.BatteryManager
+import android.telephony.PhoneStateListener
+import android.telephony.SignalStrength
+import android.telephony.TelephonyManager
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextClock
+import kotlin.math.roundToInt
+
+/**
+ * The clock and the device's status icons. One copy sits in the same place over every page; over the
+ * full screen map it also gets a see-through black pill behind it.
+ */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+class StatusCluster(context: Context) : LinearLayout(context) {
+    private val u = ScreenMetrics(context).u
+    private val signal = Glyph(context, ::drawSignal)
+    private val wifi = ImageView(context).apply { setImageResource(R.drawable.ic_wifi) }
+    private val battery = Glyph(context, ::drawBattery)
+    private val bluetooth = ImageView(context).apply { setImageResource(R.drawable.ic_bluetooth) }
+    private var signalLevel = 0
+    private var batteryLevel = 1f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
+    /** How far the pill reaches past the clock and icons; the layout allows for it. */
+    val overhang = (u * 1.5f).roundToInt()
+
+    private val pill = GradientDrawable().apply {
+        cornerRadius = u * 10
+        setColor(Color.argb(150, 0, 0, 0))
+    }
+
+    var overMap = true
+        set(value) {
+            field = value
+            background = if (value) pill else null
+            setPadding(overhang, (u * 0.6f).roundToInt(), overhang, (u * 0.6f).roundToInt())
+        }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(TextClock(context).apply {
+            format12Hour = "h:mm"
+            format24Hour = "H:mm"
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 8.5f)
+            setTextColor(Color.rgb(244, 244, 246))
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+        })
+        val size = (u * 4.4f).roundToInt()
+        for (icon in listOf(signal, wifi, battery, bluetooth)) {
+            addView(icon, LayoutParams(size, size).apply {
+                marginStart = (u * if (icon === signal) 2.6f else 1.5f).roundToInt()
+            })
+        }
+        overMap = true
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (level >= 0 && scale > 0) batteryLevel = level / scale.toFloat()
+            battery.invalidate()
+        }
+    }
+
+    private val bluetoothReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = showBluetooth()
+    }
+
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val wifiNetworks = mutableSetOf<Network>()
+    private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            wifiNetworks += network
+            post { showWifi() }
+        }
+
+        override fun onLost(network: Network) {
+            wifiNetworks -= network
+            post { showWifi() }
+        }
+    }
+
+    private val telephony = context.getSystemService(TelephonyManager::class.java)
+
+    @Suppress("DEPRECATION") // The replacement needs Android 12.
+    private var signalListener: PhoneStateListener? = null
+
+    @Suppress("DEPRECATION")
+    fun start() {
+        context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        context.registerReceiver(bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+        showBluetooth()
+        wifiNetworks.clear()
+        showWifi()
+        connectivity.registerNetworkCallback(
+            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCallback,
+        )
+        signalListener = object : PhoneStateListener() {
+            override fun onSignalStrengthsChanged(strength: SignalStrength) {
+                signalLevel = strength.level
+                signal.invalidate()
+            }
+        }.also { telephony?.listen(it, PhoneStateListener.LISTEN_SIGNAL_STRENGTHS) }
+    }
+
+    @Suppress("DEPRECATION")
+    fun stop() {
+        context.unregisterReceiver(batteryReceiver)
+        context.unregisterReceiver(bluetoothReceiver)
+        connectivity.unregisterNetworkCallback(wifiCallback)
+        signalListener?.let { telephony?.listen(it, PhoneStateListener.LISTEN_NONE) }
+    }
+
+    private fun showWifi() {
+        wifi.alpha = if (wifiNetworks.isEmpty()) DIM else 1f
+    }
+
+    @SuppressLint("MissingPermission") // BLUETOOTH is enough to ask this on the versions targeted.
+    private fun showBluetooth() {
+        val on = context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+        bluetooth.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    private fun drawSignal(canvas: Canvas, w: Float, h: Float) {
+        for (bar in 0 until 4) {
+            paint.alpha = if (bar < signalLevel) 235 else (255 * DIM).roundToInt()
+            val left = w * (0.08f + bar * 0.23f)
+            canvas.drawRect(left, h * (0.65f - bar * 0.17f), left + w * 0.15f, h * 0.85f, paint)
+        }
+    }
+
+    private fun drawBattery(canvas: Canvas, w: Float, h: Float) {
+        paint.alpha = 235
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = w * 0.07f
+        canvas.drawRect(w * 0.28f, h * 0.18f, w * 0.72f, h * 0.9f, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRect(w * 0.4f, h * 0.08f, w * 0.6f, h * 0.18f, paint)
+        canvas.drawRect(w * 0.36f, h * (0.83f - 0.58f * batteryLevel), w * 0.64f, h * 0.83f, paint)
+    }
+
+    @SuppressLint("ViewConstructor")
+    private class Glyph(context: Context, val paintOn: (Canvas, Float, Float) -> Unit) : View(context) {
+        override fun onDraw(canvas: Canvas) = paintOn(canvas, width.toFloat(), height.toFloat())
+    }
+
+    private companion object {
+        const val DIM = 0.35f
+    }
+}

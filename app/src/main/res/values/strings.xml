@@ -15,4 +15,12 @@
     <string name="no_gps">This device has no GPS</string>
     <string name="no_permission">Allow precise location in Android settings to see where you are</string>
     <string name="outside_map">You are outside the Colorado Springs map</string>
+    <string name="menu_title">Menu</string>
+    <string name="menu_destination">Destination</string>
+    <string name="menu_audio">Audio</string>
+    <string name="menu_phone">Phone</string>
+    <string name="menu_apps">Apps</string>
+    <string name="menu_info">Info</string>
+    <string name="menu_setup">Setup</string>
+    <string name="menu_display">Display</string>
 </resources>

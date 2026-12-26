@@ -62,6 +62,9 @@ class MapActivity : Activity() {
     private var lastGpsFixAt = 0L
     private var heading = 0f // Degrees from north; kept while stopped.
     private var started = false
+    private lateinit var statusCluster: StatusCluster
+    private lateinit var mapControls: View
+    private lateinit var menu: View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,12 +104,23 @@ class MapActivity : Activity() {
             }
         }
         updatePicker()
+        // For testing until there is a real way to the menu.
+        val menuButton = Button(this).apply {
+            setText(R.string.menu_title)
+            setOnClickListener { showMenu(true) }
+        }
+        val corner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            addView(menuButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(credit, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
 
         // The labels and picker sit in their own layer, which keeps clear of cutouts and rounded corners
         // while the map runs edge to edge beneath.
         val overlay = FrameLayout(this).apply {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
-            addView(credit, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addView(corner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             addView(picker, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
@@ -124,9 +138,23 @@ class MapActivity : Activity() {
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        mapControls = overlay
+        menu = MenuView(this, R.string.menu_title, menuItems(), R.string.map_credit).apply { visibility = View.GONE }
+        statusCluster = StatusCluster(this)
+        val metrics = ScreenMetrics(this)
+        // As tall as the title bar, so the clock sits at the same spot with or without one.
+        val statusStrip = FrameLayout(this).apply {
+            padClearOfCutout(0, metrics.sidePadding - statusCluster.overhang)
+            addView(
+                statusCluster,
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END),
+            )
+        }
         setContentView(FrameLayout(this).apply {
             addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         })
 
         mapView.addOnDidFailLoadingMapListener { showError(it) }
@@ -148,6 +176,27 @@ class MapActivity : Activity() {
                 LOCATION_REQUEST,
             )
         }
+    }
+
+    /** The menu's tiles, in order. Those without an action don't do anything yet. */
+    private fun menuItems() = listOf(
+        MenuItem(R.string.menu_destination, R.drawable.ic_pin) { showMenu(false) },
+        MenuItem(R.string.menu_audio, R.drawable.ic_music),
+        MenuItem(R.string.menu_phone, R.drawable.ic_phone),
+        MenuItem(R.string.menu_apps, R.drawable.ic_apps),
+        MenuItem(R.string.menu_info, R.drawable.ic_info),
+        MenuItem(R.string.menu_setup, R.drawable.ic_gear),
+    )
+
+    private fun showMenu(show: Boolean) {
+        menu.visibility = if (show) View.VISIBLE else View.GONE
+        mapControls.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        statusCluster.overMap = !show
+    }
+
+    @Deprecated("The replacement needs Android 13.")
+    override fun onBackPressed() {
+        if (menu.visibility == View.VISIBLE) showMenu(false) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Hides the status and navigation bars. A swipe from the edge shows them for a moment. */
@@ -232,19 +281,28 @@ class MapActivity : Activity() {
         updatePicker()
         val component = location ?: return
         val map = map ?: return
-        // Zoom and tilt are only applied when following starts afresh.
         component.cameraMode = CameraMode.NONE
         // In 3D the car sits low on the screen, to show more of the road ahead.
         val top = if (mode == ViewMode.FOLLOW_3D) mapView.height * AHEAD_SHARE else 0.0
-        map.moveCamera(CameraUpdateFactory.paddingTo(0.0, top, 0.0, 0.0))
-        // Without a position there is nothing to animate to, so set the view straight away.
-        if (lastFix == null) {
-            val camera = CameraPosition.Builder().zoom(mode.zoom).tilt(mode.tilt).bearing(0.0).build()
-            map.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
-        }
-        component.setCameraMode(mode.camera, FOLLOW_MILLIS, mode.zoom, null, mode.tilt, null)
-        moved = false // Leaving the old mode above reports a dismissal.
-        updatePicker()
+        // Animated here: following on its own jumps straight to the view when already centred on the car.
+        val chosen = mode
+        val camera = CameraPosition.Builder()
+            .zoom(chosen.zoom)
+            .tilt(chosen.tilt)
+            .bearing(if (chosen == ViewMode.NORTH_2D) 0.0 else heading.toDouble())
+            .padding(0.0, top, 0.0, 0.0)
+        lastFix?.let { camera.target(LatLng(it.latitude, it.longitude)) }
+        map.animateCamera(
+            CameraUpdateFactory.newCameraPosition(camera.build()),
+            VIEW_MILLIS,
+            object : MapLibreMap.CancelableCallback {
+                override fun onFinish() {
+                    if (chosen == mode && !moved) component.cameraMode = chosen.camera
+                }
+
+                override fun onCancel() {}
+            },
+        )
     }
 
     /** Highlights the current view; once the user has moved away, it offers to go back instead. */
@@ -392,6 +450,7 @@ class MapActivity : Activity() {
     override fun onStart() {
         super.onStart()
         mapView.onStart()
+        statusCluster.start()
         started = true
         startPositionUpdates()
     }
@@ -408,6 +467,7 @@ class MapActivity : Activity() {
 
     override fun onStop() {
         started = false
+        statusCluster.stop()
         locationManager.removeUpdates(positionListener)
         mapView.onStop()
         super.onStop()
@@ -436,7 +496,7 @@ class MapActivity : Activity() {
         const val PREF_MODE = "view"
         const val AHEAD_SHARE = 0.4
         const val MIN_ZOOM = 9.0
-        const val FOLLOW_MILLIS = 750L
+        const val VIEW_MILLIS = 750
         const val MOVING_SPEED = 1f // Metres per second, a slow walk.
 
         // The area the bundled map covers; matches ci/make-map.sh.

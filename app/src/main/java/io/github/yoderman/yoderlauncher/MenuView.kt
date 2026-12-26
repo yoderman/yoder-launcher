@@ -1,0 +1,127 @@
+package io.github.yoderman.yoderlauncher
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.roundToInt
+
+/** One tile. To change the menu, edit the list of these; a tile without an [open] action does nothing. */
+class MenuItem(val label: Int, val icon: Int, val open: (() -> Unit)? = null)
+
+/**
+ * A page of tiles, always four across and two down, under a title bar and over whatever is behind it,
+ * dimmed. [footer] is the small print in the bottom left corner.
+ */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+class MenuView(context: Context, title: Int, items: List<MenuItem>, footer: Int) : FrameLayout(context) {
+    private val metrics = ScreenMetrics(context)
+
+    init {
+        require(items.size <= COLUMNS * ROWS) { "A menu holds at most ${COLUMNS * ROWS} items" }
+        setBackgroundColor(Color.argb(184, 4, 8, 14))
+        isClickable = true // Touches must not fall through to the map.
+        val u = metrics.u
+        val mu = metrics.menuUnit
+
+        addView(TitleBar(context, title), LayoutParams(MATCH_PARENT, metrics.barHeight))
+
+        val grid = GridLayout(context).apply {
+            columnCount = COLUMNS
+            rowCount = ROWS
+        }
+        for (index in 0 until COLUMNS * ROWS) {
+            // Empty places still take their space, so tiles never move when the list changes.
+            val tile = items.getOrNull(index)?.let(::tile) ?: android.view.View(context)
+            grid.addView(tile, GridLayout.LayoutParams().apply {
+                width = (mu * 33).roundToInt()
+                height = width
+                leftMargin = if (index % COLUMNS == 0) 0 else (mu * 4).roundToInt()
+                topMargin = if (index < COLUMNS) 0 else (mu * 4).roundToInt()
+            })
+        }
+        addView(grid, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = metrics.barHeight + (mu * 5).roundToInt()
+        })
+
+        val blockWidth = (mu * 144).roundToInt()
+        val foot = FrameLayout(context)
+        foot.addView(TextView(context).apply {
+            setText(footer)
+            textSize = 10f
+            setTextColor(Color.argb(150, 255, 255, 255))
+        }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
+        foot.addView(displayButton(), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+        addView(foot, LayoutParams(blockWidth, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = u.roundToInt()
+        })
+    }
+
+    private fun tile(item: MenuItem) = LinearLayout(context).apply {
+        val mu = metrics.menuUnit
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        background = CardDrawable(metrics.u)
+        foreground = pressed(Color.argb(36, 255, 255, 255), 0f)
+        setPadding(0, (mu * 2.4f).roundToInt(), 0, (mu * 2.6f).roundToInt())
+        addView(ImageView(context).apply { setImageResource(item.icon) }, LinearLayout.LayoutParams(
+            (mu * 12.5f).roundToInt(), 0, 1f,
+        ))
+        addView(TextView(context).apply {
+            setText(item.label)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
+            setTextColor(INK)
+            includeFontPadding = false
+        })
+        isClickable = true
+        setOnClickListener { item.open?.invoke() }
+    }
+
+    // Shown because the reference has it; it does nothing yet.
+    private fun displayButton() = TextView(context).apply {
+        val mu = metrics.menuUnit
+        setText(R.string.menu_display)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
+        setTextColor(Color.WHITE)
+        includeFontPadding = false
+        gravity = Gravity.CENTER_VERTICAL
+        val icon = context.getDrawable(R.drawable.ic_display)!!
+        val size = (mu * 4.4f).roundToInt()
+        icon.setBounds(0, 0, size, size)
+        setCompoundDrawables(icon, null, null, null)
+        compoundDrawablePadding = (mu * 1.2f).roundToInt()
+        setPadding((mu * 4.4f).roundToInt(), (mu * 1.8f).roundToInt(), (mu * 4.4f).roundToInt(), (mu * 1.8f).roundToInt())
+        background = GradientDrawable().apply {
+            cornerRadius = mu * 10
+            setColor(Color.argb(219, 96, 104, 126))
+        }
+        foreground = pressed(Color.argb(90, 200, 208, 232), mu * 10)
+        isClickable = true
+    }
+
+    private fun pressed(color: Int, radius: Float) = StateListDrawable().apply {
+        val shade = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius
+        }
+        addState(intArrayOf(android.R.attr.state_pressed), shade)
+        addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+    }
+
+    private companion object {
+        const val COLUMNS = 4
+        const val ROWS = 2
+        val INK = Color.rgb(243, 242, 255)
+    }
+}
