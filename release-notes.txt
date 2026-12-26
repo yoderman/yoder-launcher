@@ -1,1 +1,1 @@
-Tilt the 3D map with two fingers, tap the Home map to open it full screen, and the car stays centred behind the Menu.
+Software Information under Setup > General lists credits and licenses, and the map credit fades after first launch.

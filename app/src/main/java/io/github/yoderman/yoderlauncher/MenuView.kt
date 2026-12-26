@@ -34,6 +34,9 @@ class MenuView(
 ) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
 
+    /** The small print, for whoever takes it away again. */
+    val footerText = TextView(context)
+
     init {
         require(items.size <= COLUMNS * ROWS) { "A menu holds at most ${COLUMNS * ROWS} items" }
         setBackgroundColor(Color.argb(184, 4, 8, 14))
@@ -63,7 +66,7 @@ class MenuView(
 
         val blockWidth = (mu * 144).roundToInt()
         val foot = FrameLayout(context)
-        foot.addView(TextView(context).apply {
+        foot.addView(footerText.apply {
             setText(footer)
             textSize = 10f
             setTextColor(Color.argb(150, 255, 255, 255))
