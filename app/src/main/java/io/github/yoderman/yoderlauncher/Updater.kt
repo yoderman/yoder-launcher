@@ -15,13 +15,24 @@ import kotlin.concurrent.thread
 private const val TAG = "YoderUpdater"
 private const val LATEST_RELEASE = "https://api.github.com/repos/yoderman/yoder-launcher/releases/latest"
 private const val APK_NAME = "yoder.apk"
+private const val MAP_CATALOG = "https://github.com/yoderman/yoder-maps/releases/latest/download/catalog.json"
 private const val TIMEOUT_MILLIS = 15_000
 
-/** A release of this app: tagged v<version code>, with the APK attached. */
-class Release(val version: Long, val notes: String, val apk: String, val size: Long)
+/** A release of this app: tagged v<version code>, with the APK attached, or a [file] on a USB drive. */
+class Release(val version: Long, val notes: String, val apk: String, val size: Long, val file: File? = null)
+
+/** What is newer than what's installed. Either part may be missing. */
+class Updates(val app: Release?, val maps: MapCatalog?, val mapFiles: Map<String, File>)
+
+fun openConnection(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+    connectTimeout = TIMEOUT_MILLIS
+    readTimeout = TIMEOUT_MILLIS
+    setRequestProperty("User-Agent", "YoderLauncher")
+}
 
 /**
- * Reads this repository's releases, the only thing the app ever contacts, and hands a downloaded APK
+ * Looks for newer software in the releases of this repository and of yoder-maps (the only places the app
+ * ever contacts) and on a USB drive, and hands an APK
  * to Android's installer. Android only installs one signed with the same key as this copy.
  * Callbacks arrive on a background thread.
  */
@@ -29,40 +40,60 @@ object Updater {
     /** Told when an install that was started did not happen; [cancelled] if the user declined it. */
     @Volatile var onNotInstalled: ((cancelled: Boolean) -> Unit)? = null
 
-    fun latest(done: (Result<Release>) -> Unit) {
+    /** Fails only when nothing could be read, online or on a drive. */
+    fun check(context: Context, done: (Result<Updates>) -> Unit) {
         thread(name = "update-check") {
             done(runCatching {
-                val json = open(LATEST_RELEASE).inputStream.bufferedReader().use { JSONObject(it.readText()) }
-                val assets = json.getJSONArray("assets")
-                val apk = (0 until assets.length()).map(assets::getJSONObject).first { it.getString("name") == APK_NAME }
-                Release(
-                    json.getString("tag_name").removePrefix("v").toLong(),
-                    json.optString("body").trim(),
-                    apk.getString("browser_download_url"),
-                    apk.getLong("size"),
-                )
-            }.onFailure { Log.w(TAG, "Update check failed", it) })
+                val online = runCatching { latestApp() }.onFailure { Log.w(TAG, "Update check failed", it) }
+                val onlineMaps = runCatching {
+                    MapCatalog.parse(openConnection(MAP_CATALOG).inputStream.bufferedReader().use { it.readText() })
+                }.onFailure { Log.w(TAG, "Map check failed", it) }
+                val usbApp = runCatching { UsbDrive.app(context) }.onFailure { Log.w(TAG, "USB", it) }.getOrNull()
+                val usbMaps = runCatching { UsbDrive.maps(context) }.onFailure { Log.w(TAG, "USB", it) }.getOrNull()
+                if (usbApp == null && usbMaps == null) {
+                    online.exceptionOrNull()?.let { if (onlineMaps.isFailure) throw it }
+                }
+
+                // The drive comes first in each list, so it wins a tie and saves the download.
+                val installed = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                val app = listOfNotNull(usbApp, online.getOrNull())
+                    .filter { it.version > installed }
+                    .maxByOrNull { it.version }
+                val current = MapStore.installed(context)?.version ?: 0L
+                val maps = listOfNotNull(usbMaps, onlineMaps.getOrNull()?.let { it to emptyMap<String, File>() })
+                    .filter { it.first.version > current }
+                    .maxByOrNull { it.first.version }
+                Updates(app, maps?.first, maps?.second.orEmpty())
+            })
         }
+    }
+
+    private fun latestApp(): Release {
+        val json = openConnection(LATEST_RELEASE).inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        val assets = json.getJSONArray("assets")
+        val apk = (0 until assets.length()).map(assets::getJSONObject).first { it.getString("name") == APK_NAME }
+        return Release(
+            json.getString("tag_name").removePrefix("v").toLong(),
+            json.optString("body").trim(),
+            apk.getString("browser_download_url"),
+            apk.getLong("size"),
+        )
     }
 
     fun install(context: Context, release: Release) {
         thread(name = "update-download") {
-            val file = File(context.cacheDir, APK_NAME)
+            val download = File(context.cacheDir, APK_NAME)
             runCatching {
-                open(release.apk).inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
-                handToInstaller(context, file)
+                if (release.file == null) {
+                    openConnection(release.apk).inputStream.use { input -> download.outputStream().use { input.copyTo(it) } }
+                }
+                handToInstaller(context, release.file ?: download)
             }.onFailure {
                 Log.e(TAG, "Update failed", it)
                 onNotInstalled?.invoke(false)
             }
-            file.delete()
+            download.delete()
         }
-    }
-
-    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = TIMEOUT_MILLIS
-        readTimeout = TIMEOUT_MILLIS
-        setRequestProperty("User-Agent", "YoderLauncher")
     }
 
     private fun handToInstaller(context: Context, apk: File) {

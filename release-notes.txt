@@ -1,1 +1,1 @@
-Software Information under Setup > General lists credits and licenses, and the map credit fades after first launch.
+The 3D view shows buildings. Software Update now downloads navigation maps, and can update the app or maps from a USB drive.

@@ -1,7 +1,10 @@
 package io.github.yoderman.yoderlauncher
 
 import android.annotation.SuppressLint
+import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -17,6 +20,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import java.util.Locale
 import kotlin.math.roundToInt
+
+const val STORAGE_REQUEST = 2
 
 /**
  * Setup. Software Update works; switches and choices move but change nothing yet, and every other
@@ -126,7 +131,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private val split: SplitView = SplitView(context, sections.map { it.category }, ::choose, ::back)
     private val installing = installScreen()
     private var step = Step.ROOT
-    private var found: Release? = null
+    private var found: Updates? = null
     private var checking = false
     private var popup: View? = null
 
@@ -138,6 +143,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
         installing.visibility = GONE
         split.reset()
+        MapUpdate.onProgress = {
+            post { if (step == Step.SOFTWARE && popup == null) open(Step.SOFTWARE) }
+        }
         Updater.onNotInstalled = { cancelled ->
             post {
                 installing.visibility = GONE
@@ -276,15 +284,20 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         addView(tableRow("", context.getString(R.string.update_current), context.getString(R.string.update_new), 3.9f))
         addView(rule())
         val name = context.getString(R.string.app_name)
-        val new = found?.let { "v${it.version}" } ?: "–"
+        val new = found?.app?.let { "v${it.version}" } ?: "–"
         addView(tableRow(name, "v${installed.longVersionCode}", new, 5f).apply { setPadding(0, px(3f), 0, 0) })
+        val maps = MapStore.installed(context)?.let { "v${it.version}" } ?: "–"
+        val newMaps = MapUpdate.percent?.let { "$it%" } ?: found?.maps?.let { "v${it.version}" } ?: "–"
+        addView(tableRow(context.getString(R.string.update_navigation), maps, newMaps, 5f).apply { setPadding(0, px(3f), 0, 0) })
         addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // Model Info and History are in the reference; they do nothing yet.
         addView(buttons(
             button(R.string.update_model_info) {},
             button(R.string.update_history) {},
-            if (found == null) {
-                button(R.string.update_check, primary = true, ::check)
+            if (MapUpdate.percent != null) {
+                button(R.string.update_downloading, primary = true) {}
+            } else if (found == null) {
+                button(R.string.update_check, primary = true) { check() }
             } else {
                 button(R.string.update_software, primary = true) { open(Step.DETAIL) }
             },
@@ -314,20 +327,26 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         }
     }
 
-    private fun check() {
+    /** Looks online and on a USB drive. Reading the drive needs permission, asked for the first time. */
+    fun check(mayAsk: Boolean = true) {
         if (checking) return
+        val permission = Manifest.permission.READ_EXTERNAL_STORAGE
+        if (mayAsk && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            (context as Activity).requestPermissions(arrayOf(permission), STORAGE_REQUEST)
+            return // MapActivity calls back once the question is answered.
+        }
         checking = true
         notice(R.string.update_checking, fades = false)
-        Updater.latest { result ->
+        Updater.check(context.applicationContext) { result ->
             post {
                 checking = false
                 if (step != Step.SOFTWARE) return@post
-                val release = result.getOrNull()
+                val updates = result.getOrNull()
                 when {
-                    release == null -> notice(R.string.update_check_failed)
-                    release.version <= installed.longVersionCode -> notice(R.string.update_none)
+                    updates == null -> notice(R.string.update_check_failed)
+                    updates.app == null && updates.maps == null -> notice(R.string.update_none)
                     else -> {
-                        found = release
+                        found = updates
                         open(Step.SOFTWARE)
                         notice(R.string.update_found)
                     }
@@ -338,25 +357,56 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private fun notes(vararg actions: View) = page().apply {
         addView(rule())
-        addView(text(found?.notes.orEmpty(), 5f).apply { setPadding(0, px(3.6f), 0, px(3f)) })
+        val maps = found?.maps?.let { context.getString(R.string.update_maps_note, it.version) }
+        val notes = listOfNotNull(found?.app?.notes, maps).joinToString("\n\n")
+        addView(text(notes, 5f).apply { setPadding(0, px(3.6f), 0, px(3f)) })
         addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(rule())
         addView(buttons(*actions))
     }
 
     private fun confirm() {
-        val release = found ?: return
-        val size = String.format(Locale.US, "%.1f MB", release.size / 1_000_000.0)
+        val updates = found ?: return
+        val bytes = (updates.app?.size ?: 0L) +
+            (updates.maps?.packs?.filterNot { MapStore.has(context, it) }?.sumOf { it.size } ?: 0L)
+        val size = String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
         dialog(
             context.getString(R.string.update_confirm, size),
             button(R.string.update_yes) {
                 dismiss()
-                installing.visibility = VISIBLE
-                bar.setTitle(R.string.software_update)
-                Updater.install(context.applicationContext, release)
+                start(updates)
             },
             button(R.string.update_no, action = ::dismiss),
         )
+    }
+
+    /** Maps first, in the background so the map stays usable; then the app, which restarts it. */
+    private fun start(updates: Updates) {
+        val maps = updates.maps
+        if (maps == null) {
+            updates.app?.let(::install)
+            return
+        }
+        found = null
+        MapUpdate.start(context.applicationContext, maps, updates.mapFiles) { done ->
+            post {
+                if (!done) {
+                    found = updates
+                    if (step == Step.SOFTWARE) open(Step.SOFTWARE)
+                    notice(R.string.update_failed)
+                } else {
+                    updates.app?.let(::install)
+                }
+            }
+        }
+        open(Step.SOFTWARE)
+        notice(R.string.update_background)
+    }
+
+    private fun install(release: Release) {
+        installing.visibility = VISIBLE
+        bar.setTitle(R.string.software_update)
+        Updater.install(context.applicationContext, release)
     }
 
     private fun installScreen() = column().apply {
