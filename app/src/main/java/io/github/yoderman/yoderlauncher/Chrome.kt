@@ -65,11 +65,16 @@ fun android.view.View.padClearOfCutout(left: Int, right: Int) {
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Built in code; the touch listener only dims.
 class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(context) {
+    private lateinit var label: TextView
+
+    fun setTitle(title: Int) = label.setText(title)
+
     init {
         val metrics = ScreenMetrics(context)
         setBackgroundColor(Color.BLACK)
         padClearOfCutout(0, metrics.sidePadding)
         addView(TextView(context).apply {
+            label = this
             setText(title)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.u * 6.9f)
             setTextColor(Color.rgb(244, 244, 246))

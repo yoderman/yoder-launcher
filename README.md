@@ -21,6 +21,12 @@ A newer APK installs over the old one, keeping its data.
 - Map style: [OSM Bright](https://github.com/openmaptiles/osm-bright-gl-style), in
   `app/src/main/assets/bright`
 
+## Updating
+
+In the app, **Menu > Setup > General > Software Update** checks this repository's releases, the only
+thing the app ever contacts, and hands a newer APK to Android's installer. `release-notes.txt` is what
+it shows about a release.
+
 ## Building
 
 GitHub Actions builds the APK on every push, and each build from `main` becomes a release.

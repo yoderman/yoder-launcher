@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
 class MapActivity : Activity() {
     /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles. */
-    private enum class Page { MAP, HOME, MENU }
+    private enum class Page { MAP, HOME, MENU, SETUP }
 
     private var page = Page.MAP
     private lateinit var homeBar: View
@@ -74,6 +74,7 @@ class MapActivity : Activity() {
     private lateinit var statusCluster: StatusCluster
     private lateinit var mapControls: View
     private lateinit var menu: View
+    private lateinit var setup: SetupView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,6 +141,7 @@ class MapActivity : Activity() {
             .apply { visibility = View.GONE }
         homeBar = TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         statusCluster = StatusCluster(this)
+        setup = SetupView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
@@ -156,6 +158,7 @@ class MapActivity : Activity() {
             addView(rail)
             addView(homeBar, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(setup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         })
 
@@ -197,19 +200,24 @@ class MapActivity : Activity() {
         MenuItem(R.string.menu_phone, R.drawable.ic_phone),
         MenuItem(R.string.menu_apps, R.drawable.ic_apps),
         MenuItem(R.string.menu_info, R.drawable.ic_info),
-        MenuItem(R.string.menu_setup, R.drawable.ic_gear),
+        MenuItem(R.string.menu_setup, R.drawable.ic_gear) {
+            setup.reset()
+            showPage(Page.SETUP)
+        },
     )
 
     private fun showPage(next: Page) {
         page = next
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
-        mapControls.visibility = if (next == Page.MENU) View.INVISIBLE else View.VISIBLE
+        setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
+        val overTheMap = next == Page.MENU || next == Page.SETUP
+        mapControls.visibility = if (overTheMap) View.INVISIBLE else View.VISIBLE
         homeButton.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
         statusCluster.overMap = next == Page.MAP
         home.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
-        rail.visibility = if (next == Page.MENU) View.GONE else View.VISIBLE
-        if (next == Page.MENU) return
+        rail.visibility = if (overTheMap) View.GONE else View.VISIBLE
+        if (overTheMap) return
         layoutMapControls()
         showView() // The car's place on the screen differs between the two map pages.
     }
@@ -217,6 +225,7 @@ class MapActivity : Activity() {
     @Deprecated("The replacement needs Android 13.")
     override fun onBackPressed() {
         when (page) {
+            Page.SETUP -> setup.back()
             Page.MENU -> showPage(Page.HOME)
             Page.HOME -> showPage(Page.MAP)
             Page.MAP -> @Suppress("DEPRECATION") super.onBackPressed()
