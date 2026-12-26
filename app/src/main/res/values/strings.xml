@@ -31,6 +31,11 @@
     <string name="update_model">Model ID   %1$s</string>
     <string name="update_current">Current</string>
     <string name="update_new">New</string>
+    <string name="update_navigation">Navigation</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_background">Downloading. You can keep using the map.</string>
+    <string name="update_maps_note">Navigation maps v%1$d: the world, North America and Colorado.</string>
+    <string name="update_from_usb">Version %1$d, from the USB drive.</string>
     <string name="update_model_info">Model Info</string>
     <string name="update_history">History</string>
     <string name="update_check">Check for Update</string>

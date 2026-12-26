@@ -1,0 +1,236 @@
+package io.github.yoderman.yoderlauncher
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import kotlin.concurrent.thread
+import kotlin.math.max
+
+private const val TAG = "YoderMaps"
+private const val INSTALLED = "installed.json"
+private const val SPARE_BYTES = 100_000_000L
+
+/** One map file of a release of yoder-maps: an area at the zoom levels [minzoom] and up. */
+class Pack(
+    val id: String,
+    val file: String,
+    val minzoom: Int,
+    /** West, south, east, north; null for the whole world. */
+    val bounds: List<Double>?,
+    val size: Long,
+    val sha256: String,
+    val url: String,
+    private val json: JSONObject,
+) {
+    fun toJson() = json
+}
+
+/** The map packs of one release, as its catalog.json lists them. Terrain isn't drawn yet, so it is left out. */
+class MapCatalog(val version: Long, val packs: List<Pack>) {
+    fun toJson() = JSONObject().put("format", 1).put("packs", JSONArray(packs.map { it.toJson() }))
+
+    companion object {
+        fun parse(text: String): MapCatalog {
+            val json = JSONObject(text)
+            require(json.getInt("format") == 1) { "Unknown catalog format" }
+            val listed = json.getJSONArray("packs")
+            val packs = (0 until listed.length()).map(listed::getJSONObject)
+                .filter { it.getString("kind") == "map" }
+                .map { pack ->
+                    val bbox = pack.optString("bbox")
+                    Pack(
+                        // The id and file become file names here, so nothing that could leave the folder.
+                        pack.getString("id").also { require(it.matches(Regex("[a-z0-9-]+"))) },
+                        pack.getString("file").also { require(it.matches(Regex("[a-z0-9-]+\\.pmtiles"))) },
+                        pack.getInt("minzoom"),
+                        if (bbox.isEmpty()) null else bbox.split(",").map(String::toDouble),
+                        pack.getLong("size"),
+                        pack.getString("sha256"),
+                        pack.getString("url"),
+                        pack,
+                    )
+                }
+            require(packs.isNotEmpty())
+            // The release is tagged maps-<number>, which its download addresses carry.
+            val version = Regex("/maps-(\\d+)/").find(packs.first().url)!!.groupValues[1].toLong()
+            return MapCatalog(version, packs)
+        }
+    }
+}
+
+/** The maps downloaded to this device. */
+object MapStore {
+    private fun folder(context: Context) = File(context.filesDir, "maps").apply { mkdirs() }
+
+    /** Named after its contents, so a new version never overwrites one the map is reading. */
+    fun fileFor(context: Context, pack: Pack) = File(folder(context), "${pack.id}-${pack.sha256.take(12)}.pmtiles")
+
+    fun has(context: Context, pack: Pack) = fileFor(context, pack).length() == pack.size
+
+    fun installed(context: Context): MapCatalog? = runCatching {
+        MapCatalog.parse(File(folder(context), INSTALLED).readText()).takeIf { maps -> maps.packs.all { has(context, it) } }
+    }.getOrNull()
+
+    fun save(context: Context, catalog: MapCatalog) {
+        val partial = File(folder(context), "$INSTALLED.part")
+        partial.writeText(catalog.toJson().toString())
+        if (!partial.renameTo(File(folder(context), INSTALLED))) throw IOException("Could not save the map list")
+    }
+
+    /** Removes maps that have been replaced. Only safe before the map has opened any. */
+    fun cleanUp(context: Context) {
+        val keep = installed(context)?.packs?.map { fileFor(context, it).name } ?: return
+        folder(context).listFiles()?.filter { it.name.endsWith(".pmtiles") && it.name !in keep }?.forEach { it.delete() }
+    }
+
+    /**
+     * The bundled style, drawn once for each pack: the wide, coarse ones first. Over its own area each
+     * finer pack first paints out what is underneath, so that nothing shows twice.
+     */
+    fun style(context: Context, base: String, maps: MapCatalog): String {
+        val style = JSONObject(base)
+        val layers = style.getJSONArray("layers").let { array -> (0 until array.length()).map(array::getJSONObject) }
+        val background = layers.first { it.getString("type") == "background" }
+        val color = background.getJSONObject("paint").get("background-color")
+        val sources = JSONObject()
+        val drawn = JSONArray().put(background)
+        maps.packs.sortedBy { it.minzoom }.forEachIndexed { index, pack ->
+            sources.put(
+                pack.id,
+                JSONObject().put("type", "vector").put("url", "pmtiles://file://${fileFor(context, pack).absolutePath}"),
+            )
+            if (index > 0 && pack.bounds != null) {
+                sources.put("${pack.id}-area", area(pack.bounds))
+                drawn.put(
+                    JSONObject().put("id", "cover@${pack.id}").put("type", "fill").put("source", "${pack.id}-area")
+                        .put("minzoom", pack.minzoom)
+                        .put("paint", JSONObject().put("fill-color", color)),
+                )
+            }
+            for (layer in layers) {
+                if (layer === background) continue
+                val from = max(layer.optDouble("minzoom", 0.0), if (index == 0) 0.0 else pack.minzoom.toDouble())
+                if (layer.has("maxzoom") && layer.getDouble("maxzoom") <= from) continue
+                val copy = JSONObject(layer.toString())
+                    .put("id", "${layer.getString("id")}@${pack.id}")
+                    .put("source", pack.id)
+                if (from > 0) copy.put("minzoom", from)
+                drawn.put(copy)
+            }
+        }
+        return style.put("sources", sources).put("layers", drawn).toString()
+    }
+
+    private fun area(bounds: List<Double>): JSONObject {
+        val (west, south, east, north) = bounds
+        val ring = JSONArray()
+        for ((lon, lat) in listOf(west to south, east to south, east to north, west to north, west to south)) {
+            ring.put(JSONArray().put(lon).put(lat))
+        }
+        val polygon = JSONObject().put("type", "Polygon").put("coordinates", JSONArray().put(ring))
+        return JSONObject().put("type", "geojson")
+            .put("data", JSONObject().put("type", "Feature").put("properties", JSONObject()).put("geometry", polygon))
+    }
+}
+
+/**
+ * Brings the installed maps up to a catalog, in the background: from [local] files where given (a USB
+ * drive), otherwise downloaded. An interrupted download carries on where it stopped, and the old maps
+ * stay until every new file has checked out. Listeners are called on a background thread.
+ */
+object MapUpdate {
+    /** How far along, or null when nothing is being fetched. */
+    @Volatile var percent: Int? = null
+        private set
+    @Volatile var onProgress: (() -> Unit)? = null
+    @Volatile var onInstalled: (() -> Unit)? = null
+
+    fun start(context: Context, catalog: MapCatalog, local: Map<String, File>, done: (Boolean) -> Unit) {
+        if (percent != null) return
+        percent = 0
+        thread(name = "map-update") {
+            val result = runCatching { fetch(context, catalog, local) }
+            result.onFailure { Log.e(TAG, "Map update failed", it) }
+            percent = null
+            onProgress?.invoke()
+            if (result.isSuccess) onInstalled?.invoke()
+            done(result.isSuccess)
+        }
+    }
+
+    private fun fetch(context: Context, catalog: MapCatalog, local: Map<String, File>) {
+        val wanted = catalog.packs.filterNot { MapStore.has(context, it) }
+        val total = wanted.sumOf { it.size }.coerceAtLeast(1)
+        val partials = wanted.associateWith { File(MapStore.fileFor(context, it).path + ".part") }
+        val needed = wanted.sumOf { it.size - partials.getValue(it).length() }
+        if (context.filesDir.usableSpace < needed + SPARE_BYTES) throw IOException("Not enough free space")
+
+        var before = 0L
+        for (pack in wanted) {
+            val partial = partials.getValue(pack)
+            val progress = { bytes: Long ->
+                val now = ((before + bytes) * 100 / total).toInt()
+                if (now != percent) {
+                    percent = now
+                    onProgress?.invoke()
+                }
+            }
+            val source = local[pack.id]
+            if (source != null) {
+                source.inputStream().use { copy(it, partial, false, progress) }
+            } else {
+                download(pack, partial, progress)
+            }
+            if (partial.length() != pack.size || sha256(partial) != pack.sha256) {
+                partial.delete()
+                throw IOException("${pack.file} is damaged")
+            }
+            if (!partial.renameTo(MapStore.fileFor(context, pack))) throw IOException("Could not save ${pack.file}")
+            before += pack.size
+        }
+        MapStore.save(context, catalog)
+    }
+
+    private fun download(pack: Pack, partial: File, progress: (Long) -> Unit) {
+        if (partial.length() > pack.size) partial.delete()
+        val from = partial.length()
+        if (from == pack.size) return
+        val connection = openConnection(pack.url)
+        if (from > 0) connection.setRequestProperty("Range", "bytes=$from-")
+        val resumed = connection.responseCode == 206
+        connection.inputStream.use { copy(it, partial, resumed, progress) }
+    }
+
+    private fun copy(input: InputStream, target: File, append: Boolean, progress: (Long) -> Unit) {
+        var written = if (append) target.length() else 0L
+        FileOutputStream(target, append).use { output ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                written += count
+                progress(written)
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}

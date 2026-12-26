@@ -1,1 +1,1 @@
-The 3D view now shows buildings.
+The 3D view shows buildings. Software Update now downloads navigation maps, and can update the app or maps from a USB drive.

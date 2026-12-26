@@ -72,6 +72,7 @@ class MapActivity : Activity() {
     private var mode = ViewMode.FOLLOW_2D
     private var moved = false // The user has panned, turned or zoomed away from the chosen view.
     private var map: MapLibreMap? = null
+    @Volatile private var downloadedMaps = false
     private lateinit var locationManager: LocationManager
     private var location: LocationComponent? = null
     private var lastFix: Location? = null
@@ -191,9 +192,11 @@ class MapActivity : Activity() {
         mapView.addOnDidFailLoadingMapListener { showError(it) }
         mapView.addOnDidBecomeIdleListener { Log.i(TAG, "Map idle") }
 
+        MapUpdate.onInstalled = { runOnUiThread(::reloadMap) }
         thread(name = "map-data") {
             try {
-                val style = loadStyle(copyTiles())
+                MapStore.cleanUp(this)
+                val style = loadStyle()
                 runOnUiThread { if (!isDestroyed) showMap(style) }
             } catch (e: IOException) {
                 Log.e(TAG, "Could not prepare the map", e)
@@ -265,8 +268,32 @@ class MapActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
+    /** The downloaded maps cover the world, so they can be zoomed much further out than the bundled one. */
+    private fun allowZoomOut(map: MapLibreMap) = map.setMinZoomPreference(if (downloadedMaps) WORLD_MIN_ZOOM else MIN_ZOOM)
+
+    /** Switches to newly installed maps. */
+    private fun reloadMap() {
+        val map = map ?: return
+        thread(name = "map-data") {
+            val json = loadStyle()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                allowZoomOut(map)
+                map.setStyle(Style.Builder().fromJson(json)) {
+                    addCarImages(it)
+                    styleCarLayer(it)
+                    drawnHeading = Float.NaN
+                    updateCarIcon()
+                    showView()
+                }
+                gpsStatus.visibility = View.GONE
+            }
+        }
+    }
+
     private fun showMap(style: String) {
         mapView.getMapAsync { map ->
+            allowZoomOut(map)
             map.setStyle(Style.Builder().fromJson(style)) {
                 showPosition(map, it)
                 Log.i(TAG, "Style loaded")
@@ -295,8 +322,7 @@ class MapActivity : Activity() {
     @SuppressLint("MissingPermission") // Positions are fed in by hand, only once permission is granted.
     private fun showPosition(map: MapLibreMap, style: Style) {
         // The car's picture is our own, redrawn as it turns; the library's other parts are blanked.
-        style.addImage(CAR_IMAGE, carIcon.draw(0f, 0f))
-        style.addImage(BLANK_IMAGE, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+        addCarImages(style)
         val component = map.locationComponent
         component.activateLocationComponent(
             LocationComponentActivationOptions.builder(this, style)
@@ -319,13 +345,7 @@ class MapActivity : Activity() {
         )
         component.isLocationComponentEnabled = true
         component.renderMode = RenderMode.NORMAL
-        // The picture already shows the heading and tilt, so it has to face the screen unturned.
-        style.getLayer(LocationComponentConstants.FOREGROUND_LAYER)?.setProperties(
-            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
-            PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
-            PropertyFactory.iconRotate(0f),
-            PropertyFactory.iconOffset(arrayOf(0f, 0f)),
-        )
+        styleCarLayer(style)
         map.addOnCameraMoveListener(::updateCarIcon)
         component.addOnCameraTrackingChangedListener(object : OnCameraTrackingChangedListener {
             override fun onCameraTrackingDismissed() = showMoved()
@@ -359,6 +379,21 @@ class MapActivity : Activity() {
         map.addOnCameraMoveStartedListener { reason ->
             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) stopFollowing()
         }
+    }
+
+    private fun addCarImages(style: Style) {
+        style.addImage(CAR_IMAGE, carIcon.draw(0f, 0f))
+        style.addImage(BLANK_IMAGE, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+    }
+
+    /** The picture already shows the heading and tilt, so it has to face the screen unturned. */
+    private fun styleCarLayer(style: Style) {
+        style.getLayer(LocationComponentConstants.FOREGROUND_LAYER)?.setProperties(
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
+            PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+            PropertyFactory.iconRotate(0f),
+            PropertyFactory.iconOffset(arrayOf(0f, 0f)),
+        )
     }
 
     /** Redraws the car when its direction on the screen or the map's tilt has changed. */
@@ -415,9 +450,8 @@ class MapActivity : Activity() {
         val map = map ?: return
         map.uiSettings.isTiltGesturesEnabled = mode == ViewMode.FOLLOW_3D // The other views are flat.
         // Buildings stand up only in the tilted view; the flat ones show their footprints.
-        map.style?.getLayer(BUILDINGS_3D)?.setProperties(
-            PropertyFactory.visibility(if (mode == ViewMode.FOLLOW_3D) Property.VISIBLE else Property.NONE),
-        )
+        val buildings = PropertyFactory.visibility(if (mode == ViewMode.FOLLOW_3D) Property.VISIBLE else Property.NONE)
+        map.style?.layers?.filter { it.id.startsWith(BUILDINGS_3D) }?.forEach { it.setProperties(buildings) }
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
@@ -524,7 +558,7 @@ class MapActivity : Activity() {
 
         val onMap = fix.latitude in SOUTH..NORTH && fix.longitude in WEST..EAST
         when {
-            !onMap -> showGpsStatus(R.string.outside_map)
+            !onMap && !downloadedMaps -> showGpsStatus(R.string.outside_map)
             fix.provider != LocationManager.GPS_PROVIDER -> showGpsStatus(R.string.gps_rough)
             else -> gpsStatus.visibility = View.GONE
         }
@@ -553,6 +587,7 @@ class MapActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == STORAGE_REQUEST) setup.check(mayAsk = false)
         if (requestCode != LOCATION_REQUEST) return
         if (!hasLocationPermission()) {
             showGpsStatus(R.string.no_permission)
@@ -574,9 +609,14 @@ class MapActivity : Activity() {
         return target
     }
 
-    private fun loadStyle(tiles: File): String =
-        assets.open("bright/style.json").bufferedReader().use { it.readText() }
-            .replace("mbtiles://{mbtiles}", "mbtiles://${tiles.absolutePath}")
+    /** The downloaded maps if there are any, otherwise the Colorado Springs map that comes with the app. */
+    private fun loadStyle(): String {
+        val base = assets.open("bright/style.json").bufferedReader().use { it.readText() }
+        val maps = MapStore.installed(this)
+        downloadedMaps = maps != null
+        if (maps != null) return MapStore.style(this, base, maps)
+        return base.replace("mbtiles://{mbtiles}", "mbtiles://${copyTiles().absolutePath}")
+    }
 
     private fun showError(message: String) {
         Log.e(TAG, "Map failed: $message")
@@ -676,6 +716,7 @@ class MapActivity : Activity() {
         val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         const val AHEAD_SHARE = 0.4
         const val MIN_ZOOM = 9.0
+        const val WORLD_MIN_ZOOM = 1.0
         const val VIEW_MILLIS = 750
         const val TURN_MILLIS = 800L
         const val CAR_IMAGE = "car"
