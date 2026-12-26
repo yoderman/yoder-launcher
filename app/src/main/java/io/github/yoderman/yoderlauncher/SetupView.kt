@@ -179,17 +179,18 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 )
             },
             at,
+            rows = next == Step.ROOT,
         )
     }
 
     private fun list() = column().apply {
         addView(rule())
         for (row in sections[section].rows) {
-            addView(rowView(row), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f)))
+            addView(rowView(row), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
             addView(rule())
             if (row === unrolled && row is Row.Pick) {
                 row.values.forEachIndexed { index, value ->
-                    addView(choice(row, index, value), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f)))
+                    addView(choice(row, index, value), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
                     addView(rule())
                 }
             }

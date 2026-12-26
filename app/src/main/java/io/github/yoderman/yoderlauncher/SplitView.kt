@@ -34,7 +34,7 @@ class SplitView(
     private val u = metrics.u
     private val scroll = ScrollView(context)
     private val list: CategoryList
-    private val column = ScrollColumn(context, scroll, u)
+    private val column: ScrollColumn
 
     /** Holds the content and anything laid over it, such as a dialog. */
     val panel = FrameLayout(context)
@@ -48,6 +48,7 @@ class SplitView(
 
         list = CategoryList(context, categories, onSelect)
         addView(list, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
+        column = ScrollColumn(context, scroll, u, list.rowHeight)
 
         scroll.isFillViewport = true // Lets a short page pin its buttons to the bottom.
         scroll.isVerticalScrollBarEnabled = false
@@ -72,9 +73,19 @@ class SplitView(
             }
             addView(back, LayoutParams(MATCH_PARENT, (u * 12.6f).roundToInt()))
             addView(column, LayoutParams(MATCH_PARENT, 0, 1f))
-            padClearOfCutout(0, 0)
         }
-        addView(edge, LayoutParams(max((u * 12).roundToInt(), metrics.sidePadding), MATCH_PARENT))
+        val edgeWidth = max((u * 12).roundToInt(), metrics.sidePadding)
+        addView(edge, LayoutParams(edgeWidth, MATCH_PARENT))
+        // Only a cutout on the right is in this column's way, and it widens the column rather than
+        // eating into it. (The left one, applied here, left no width to draw the scrollbar in.)
+        edge.setOnApplyWindowInsetsListener { view, insets ->
+            val inset = insets.displayCutout?.safeInsetRight ?: 0
+            view.setPadding(0, 0, inset, 0)
+            if (view.layoutParams.width != edgeWidth + inset) {
+                view.layoutParams = view.layoutParams.apply { width = edgeWidth + inset }
+            }
+            insets
+        }
     }
 
     fun select(index: Int) = list.select(index)
@@ -87,8 +98,16 @@ class SplitView(
 
     val scrolledTo get() = scroll.scrollY
 
-    /** Replaces the right-hand content, scrolled to [at]. */
-    fun show(content: View, at: Int = 0) {
+    /**
+     * Replaces the right-hand content, scrolled to [at]. A list of rows ([rows]) starts level with
+     * the categories and ends where their last whole row does.
+     */
+    fun show(content: View, at: Int = 0, rows: Boolean = false) {
+        // One pixel more at each end than the categories take, for the rule above the first row.
+        scroll.layoutParams = FrameLayout.LayoutParams(
+            MATCH_PARENT, if (rows) list.slots * list.rowHeight + 1 else MATCH_PARENT,
+        ).apply { topMargin = if (rows) list.headroom - 1 else 0 }
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> column.invalidate() }
         scroll.removeAllViews()
         scroll.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         scroll.post {
@@ -97,18 +116,24 @@ class SplitView(
         }
     }
 
-    /** A thumb and two arrows that page by a screenful; draws nothing when everything fits. */
+    /**
+     * Round up and down buttons with a track and thumb between them, as in the reference. Draws
+     * nothing when everything fits.
+     */
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(126, 142, 203) }
+    private class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float, val rowHeight: Int) :
+        View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
         init {
             scroll.setOnScrollChangeListener { _, _, _, _, _ -> invalidate() }
             scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidate() }
             setOnTouchListener { _, event ->
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP && overflow() > 0) {
-                    if (event.y < u * 10) scroll.smoothScrollBy(0, -scroll.height)
-                    if (event.y > height - u * 10) scroll.smoothScrollBy(0, scroll.height)
+                    // A screenful, in whole rows.
+                    val page = (scroll.height / rowHeight).coerceAtLeast(1) * rowHeight
+                    if (event.y < u * 10) scroll.smoothScrollBy(0, -page)
+                    if (event.y > height - u * 10) scroll.smoothScrollBy(0, page)
                 }
                 true
             }
@@ -120,18 +145,31 @@ class SplitView(
             val overflow = overflow()
             if (overflow <= 0) return
             val x = width / 2f
-            val arrow = u * 1.8f
-            paint.strokeWidth = u * 0.6f
-            for ((y, up) in listOf(u * 5 to 1, height - u * 5 to -1)) {
-                paint.alpha = if (if (up == 1) scroll.scrollY > 0 else scroll.scrollY < overflow) 255 else 80
-                canvas.drawLine(x - arrow, y + up * arrow / 2, x, y - up * arrow / 2, paint)
-                canvas.drawLine(x, y - up * arrow / 2, x + arrow, y + up * arrow / 2, paint)
-            }
-            paint.alpha = 255
+            button(canvas, x, u * 5, up = true, enabled = scroll.scrollY > 0)
+            button(canvas, x, height - u * 5, up = false, enabled = scroll.scrollY < overflow)
+            val start = u * 10
             val track = height - u * 20
+            paint.color = Color.argb(70, 126, 142, 203)
+            canvas.drawRect(x - u * 0.5f, start, x + u * 0.5f, start + track, paint)
             val thumb = track * scroll.height / (scroll.height + overflow)
-            val top = u * 10 + (track - thumb) * scroll.scrollY / overflow
-            canvas.drawRect(x - u / 2, top, x + u / 2, top + thumb, paint)
+            val top = start + (track - thumb) * scroll.scrollY.coerceIn(0, overflow) / overflow
+            paint.color = Color.rgb(170, 184, 240)
+            canvas.drawRect(x - u * 0.5f, top, x + u * 0.5f, top + thumb, paint)
+        }
+
+        // A circle holding a double chevron.
+        private fun button(canvas: Canvas, x: Float, y: Float, up: Boolean, enabled: Boolean) {
+            paint.color = Color.argb(if (enabled) 130 else 50, 126, 142, 203)
+            canvas.drawCircle(x, y, u * 4, paint)
+            paint.color = Color.argb(if (enabled) 255 else 90, 255, 255, 255)
+            paint.strokeWidth = u * 0.6f
+            val half = u * 1.6f
+            val rise = if (up) u * 1.3f else -u * 1.3f
+            for (tip in listOf(y - u * 0.9f, y + u * 0.9f)) {
+                val point = tip - rise / 2
+                canvas.drawLine(x - half, point + rise, x, point, paint)
+                canvas.drawLine(x, point, x + half, point + rise, paint)
+            }
         }
     }
 }

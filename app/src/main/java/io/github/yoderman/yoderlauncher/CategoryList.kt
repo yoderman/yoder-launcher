@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,40 +21,52 @@ class Category(val label: Int, val icon: Int)
 /**
  * The left column of a [SplitView]. It shows whole rows only: when the categories don't all fit, an
  * arrow takes a row's place at the bottom and/or top, and a tap on it or a flick moves a screenful.
+ * The arrows stay put while the rows slide beneath them.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class CategoryList(context: Context, private val categories: List<Category>, private val onSelect: (Int) -> Unit) :
-    LinearLayout(context) {
+    FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
-    private val rowHeight = (u * 12.6f).roundToInt()
-    private val headroom = (u * 3.5f).roundToInt()
-    private val slots = ((metrics.height - metrics.barHeight - headroom) / rowHeight).coerceAtLeast(3)
+    val rowHeight = (u * 12.6f).roundToInt()
+    val headroom = (u * 3.5f).roundToInt()
+    val slots = ((metrics.height - metrics.barHeight - headroom) / rowHeight).coerceAtLeast(3)
     private var first = 0
     private var selected = 0
     private var downAt = 0f
 
+    private val strip = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val up = arrow(up = true)
+    private val down = arrow(up = false)
+
     init {
-        orientation = VERTICAL
-        setBackgroundColor(Color.rgb(53, 52, 63))
+        setBackgroundColor(BACKGROUND)
         isClickable = true
-        setPadding(0, headroom, 0, 0)
         setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, headroom, 0, 0)
+            view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
             insets
         }
-        build()
+        for (index in categories.indices) strip.addView(row(index), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight))
+        // Rows outside this window are clipped away, including above the first slot.
+        val window = FrameLayout(context)
+        window.addView(strip, LayoutParams(MATCH_PARENT, categories.size * rowHeight))
+        addView(window, LayoutParams(MATCH_PARENT, slots * rowHeight).apply { topMargin = headroom })
+        addView(up, LayoutParams(MATCH_PARENT, rowHeight).apply { topMargin = headroom })
+        addView(down, LayoutParams(MATCH_PARENT, rowHeight).apply { topMargin = headroom + (slots - 1) * rowHeight })
+        place(animate = false)
     }
 
     fun select(index: Int) {
+        strip.getChildAt(selected).setBackgroundColor(Color.TRANSPARENT)
         selected = index
-        build()
+        strip.getChildAt(selected).setBackgroundColor(SELECTED)
         onSelect(index)
     }
 
     /** Back to the first page. */
     fun rewind() {
         first = 0
+        place(animate = false)
     }
 
     // How many categories the page starting at [start] holds, once arrows have taken their rows.
@@ -68,34 +81,28 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         // The last page stays a full column, so it may overlap the one before.
         val last = (categories.size - (slots - 1)).coerceAtLeast(0)
         first = if (forward) (first + capacity(first)).coerceAtMost(last) else (first - (slots - 2)).coerceAtLeast(0)
-        build()
-        translationY = 0f
-        for (index in 0 until childCount) {
-            getChildAt(index).apply {
-                translationY = (if (forward) 1 else -1) * slots * rowHeight.toFloat()
-                animate().translationY(0f).setDuration(SLIDE_MILLIS)
-            }
-        }
+        place(animate = true)
     }
 
-    private fun build() {
-        removeAllViews()
-        if (first > 0) addView(arrow(up = true), LayoutParams(MATCH_PARENT, rowHeight))
-        val end = (first + capacity(first)).coerceAtMost(categories.size)
-        for (index in first until end) addView(row(index), LayoutParams(MATCH_PARENT, rowHeight))
-        if (end < categories.size) addView(arrow(up = false), LayoutParams(MATCH_PARENT, rowHeight))
+    // The arrows change at once, to suit the page being moved to; only the rows slide.
+    private fun place(animate: Boolean) {
+        up.visibility = if (first > 0) VISIBLE else GONE
+        down.visibility = if (first + capacity(first) < categories.size) VISIBLE else GONE
+        val y = (((if (first > 0) 1 else 0) - first) * rowHeight).toFloat()
+        strip.animate().cancel()
+        if (animate) strip.animate().translationY(y).setDuration(SLIDE_MILLIS) else strip.translationY = y
     }
 
     private fun row(index: Int) = LinearLayout(context).apply {
         val category = categories[index]
         gravity = Gravity.CENTER_VERTICAL
         setPadding((u * 3).roundToInt(), 0, (u * 2).roundToInt(), 0)
-        if (index == selected) setBackgroundColor(Color.rgb(99, 96, 122))
+        if (index == selected) setBackgroundColor(SELECTED)
         val size = (u * 6).roundToInt()
         addView(ImageView(context).apply {
             setImageResource(category.icon)
             setColorFilter(Color.WHITE)
-        }, LayoutParams(size, size))
+        }, LinearLayout.LayoutParams(size, size))
         addView(TextView(context).apply {
             setText(category.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
@@ -108,6 +115,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
 
     private fun arrow(up: Boolean) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
+        setBackgroundColor(BACKGROUND) // Hides the rows passing underneath.
         if (up) rotation = 180f
         val pad = (u * 3.8f).roundToInt()
         setPadding(0, pad, 0, pad)
@@ -135,5 +143,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
 
     private companion object {
         const val SLIDE_MILLIS = 260L
+        val BACKGROUND = Color.rgb(53, 52, 63)
+        val SELECTED = Color.rgb(99, 96, 122)
     }
 }

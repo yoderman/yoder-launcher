@@ -1,1 +1,1 @@
-Setup has its categories and settings rows. Only Software Update does anything yet.
+Setup scrolls properly now: fixed list arrows, aligned rows and a right-hand scrollbar.
