@@ -30,7 +30,11 @@ A newer APK installs over the old one, keeping its data.
 
 In the app, **Menu > Setup > General > Software Update** checks the releases of this repository and of
 yoder-maps (the only places the app contacts) for a newer APK and newer maps. `release-notes.txt` is what
-it shows about a release.
+it shows about a release. An app update installs on its own, before any maps.
+
+**Setup > General > Software Update Setting** turns on a check at start-up and the downloading of maps
+(both are off to begin with), and deletes unfinished downloads. A download can be cancelled from the
+Software Update page, and carries on from where it stopped next time.
 
 ## Building
 

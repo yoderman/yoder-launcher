@@ -14,7 +14,7 @@ import kotlin.concurrent.thread
 
 private const val TAG = "YoderUpdater"
 private const val LATEST_RELEASE = "https://api.github.com/repos/yoderman/yoder-launcher/releases/latest"
-private const val APK_NAME = "yoder.apk"
+const val APK_NAME = "yoder.apk"
 private const val MAP_CATALOG = "https://github.com/yoderman/yoder-maps/releases/latest/download/catalog.json"
 private const val TIMEOUT_MILLIS = 15_000
 
@@ -49,13 +49,13 @@ object Updater {
         thread(name = "update-check") {
             done(runCatching {
                 val online = runCatching { latestApp() }.onFailure { Log.w(TAG, "Update check failed", it) }
-                val onlineMaps = runCatching {
+                val onlineMaps = if (!UpdateSettings.downloadMaps(context)) null else runCatching {
                     MapCatalog.parse(openConnection(MAP_CATALOG).inputStream.bufferedReader().use { it.readText() })
                 }.onFailure { Log.w(TAG, "Map check failed", it) }
                 val usbApp = runCatching { UsbDrive.app(context) }.onFailure { Log.w(TAG, "USB", it) }.getOrNull()
                 val usbMaps = runCatching { UsbDrive.maps(context) }.onFailure { Log.w(TAG, "USB", it) }.getOrNull()
                 if (usbApp == null && usbMaps == null) {
-                    online.exceptionOrNull()?.let { if (onlineMaps.isFailure) throw it }
+                    online.exceptionOrNull()?.let { if (onlineMaps?.isSuccess != true) throw it }
                 }
 
                 // The drive comes first in each list, so it wins a tie and saves the download.
@@ -64,7 +64,7 @@ object Updater {
                     .filter { it.version > installed }
                     .maxByOrNull { it.version }
                 val current = MapStore.installed(context)?.version ?: 0L
-                val maps = listOfNotNull(usbMaps, onlineMaps.getOrNull()?.let { it to emptyMap<String, File>() })
+                val maps = listOfNotNull(usbMaps, onlineMaps?.getOrNull()?.let { it to emptyMap<String, File>() })
                     // The installed version again counts if this app can use more of it than it has.
                     .filter { (maps, _) ->
                         maps.version > current || maps.version == current && maps.packs.any { !MapStore.has(context, it) }
