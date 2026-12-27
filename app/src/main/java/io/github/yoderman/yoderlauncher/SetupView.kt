@@ -38,6 +38,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         ABOUT(R.string.row_software_info),
         LICENSE(R.string.about_license),
         NOTICES(R.string.about_notices),
+        CUSTOMIZE(R.string.row_customize_home),
     }
 
     private val metrics = ScreenMetrics(context)
@@ -62,7 +63,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                     R.string.row_language,
                     listOf(R.string.value_english, R.string.value_french, R.string.value_spanish),
                 ),
-                Row.Page(R.string.row_customize_home),
+                Row.Page(R.string.row_customize_home, Step.CUSTOMIZE),
                 Row.Pick(
                     R.string.row_theme,
                     listOf(R.string.value_blue, R.string.value_amber, R.string.value_red, R.string.value_green),
@@ -130,6 +131,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private val split: SplitView = SplitView(context, sections.map { it.category }, ::choose, ::back)
     private val installing = installScreen()
+    private val customize = CustomizeHomeView(context, ::back)
     private var step = Step.ROOT
     private var found: Updates? = null
     private var checking = false
@@ -139,7 +141,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     init {
         addView(split, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+        addView(customize, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         addView(installing, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+        customize.visibility = GONE
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
         installing.visibility = GONE
         split.reset()
@@ -164,6 +168,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         when {
             installing.visibility == VISIBLE -> leave()
             step == Step.ROOT -> leave()
+            step == Step.CUSTOMIZE -> if (!customize.closePicker()) open(Step.ROOT, listScroll)
             step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             else -> open(Step.SOFTWARE)
@@ -181,6 +186,14 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         step = next
         dismiss()
         bar.setTitle(if (next == Step.EMPTY) emptyTitle else next.title)
+        // This one page has the screen's whole width.
+        val whole = next == Step.CUSTOMIZE
+        split.visibility = if (whole) GONE else VISIBLE
+        customize.visibility = if (whole) VISIBLE else GONE
+        if (whole) {
+            customize.open()
+            return
+        }
         split.show(
             when (next) {
                 Step.ROOT -> list()
@@ -194,6 +207,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 Step.ABOUT -> about()
                 Step.LICENSE -> document("LICENSE")
                 Step.NOTICES -> document("notices.txt")
+                Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
             rows = next == Step.ROOT,

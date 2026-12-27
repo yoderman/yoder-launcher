@@ -22,6 +22,9 @@
     <string name="menu_display">Display</string>
     <string name="widget_audio_idle">Nothing playing</string>
     <string name="widget_weather">Weather</string>
+    <string name="widget_navi">Navi</string>
+    <string name="customize_question">What information would you like to display?</string>
+    <string name="customize_change_layout">Change Layout</string>
     <string name="widget_weather_temperature">--°</string>
     <string name="widget_weather_note">Not connected yet</string>
     <string name="setup_general">General</string>

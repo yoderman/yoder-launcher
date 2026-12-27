@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextClock
 import android.widget.TextView
 import kotlin.math.roundToInt
 
@@ -23,22 +24,89 @@ enum class Slot(val left: Float, val top: Float, val width: Float, val height: F
     RIGHT_HALF(0.5f, 0f, 0.5f, 1f),
 }
 
-/** The cards there are so far. Both only look the part. */
-enum class Widget { AUDIO, WEATHER }
+/** What can go on Home. [NAVIGATION] is the live map; the rest are cards. */
+enum class Widget(val label: Int) {
+    NAVIGATION(R.string.widget_navi),
+    AUDIO(R.string.menu_audio),
+    PHONE(R.string.menu_phone),
+    CLOCK(R.string.row_clock),
+    WEATHER(R.string.widget_weather),
+}
+
+/** The ways the space can be split: in two, in three with the whole half on either side, or in four. */
+enum class Split(val slots: List<Slot>) {
+    TWO(listOf(Slot.LEFT_HALF, Slot.RIGHT_HALF)),
+    THREE_HALF_RIGHT(listOf(Slot.TOP_LEFT, Slot.BOTTOM_LEFT, Slot.RIGHT_HALF)),
+    THREE_HALF_LEFT(listOf(Slot.LEFT_HALF, Slot.TOP_RIGHT, Slot.BOTTOM_RIGHT)),
+    FOUR(listOf(Slot.TOP_LEFT, Slot.BOTTOM_LEFT, Slot.TOP_RIGHT, Slot.BOTTOM_RIGHT)),
+}
+
+private val Slot.isHalf get() = height == 1f
 
 /**
- * What is on Home. Navigation is special: it is the live map showing through, so it takes a whole
- * half ([navigation] is LEFT_HALF or RIGHT_HALF) and the cards go in the other one.
+ * What is on Home: a split, and a different [Widget] in each of its places. Navigation is special:
+ * it is the live map showing through, so it can only have a whole half.
  */
-class HomeLayout(val navigation: Slot, val widgets: Map<Slot, Widget>) {
-    val navigationOnRight get() = navigation == Slot.RIGHT_HALF
+data class HomeLayout(val split: Split, val widgets: Map<Slot, Widget>) {
+    /** The half the map has, if it is on Home at all. */
+    val navigation: Slot? get() = widgets.entries.firstOrNull { it.value == Widget.NAVIGATION }?.key
+
+    /**
+     * [widget] put in [slot]. If it was already on Home the two change places. Null where that would
+     * give the map a quarter.
+     */
+    fun place(widget: Widget, slot: Slot): HomeLayout? {
+        val next = widgets.toMutableMap()
+        widgets.entries.firstOrNull { it.value == widget }?.let { next[it.key] = widgets.getValue(slot) }
+        next[slot] = widget
+        return HomeLayout(split, next).takeIf { it.navigation?.isHalf != false }
+    }
+
+    /** The same things split another way, staying where they are as far as they can. */
+    fun split(next: Split): HomeLayout {
+        val filled = mutableMapOf<Slot, Widget>()
+        val map = navigation?.let { at ->
+            val halves = next.slots.filter { it.isHalf }
+            halves.firstOrNull { it == at } ?: halves.firstOrNull()
+        }
+        if (map != null) filled[map] = Widget.NAVIGATION
+        for (slot in next.slots) {
+            val kept = widgets[slot]
+            if (slot !in filled && kept != null && kept != Widget.NAVIGATION) filled[slot] = kept
+        }
+        val spare = (widgets.values + listOf(Widget.AUDIO, Widget.WEATHER, Widget.CLOCK, Widget.PHONE))
+            .distinct().filter { it != Widget.NAVIGATION && it !in filled.values }.iterator()
+        for (slot in next.slots) if (slot !in filled) filled[slot] = spare.next()
+        return HomeLayout(next, filled)
+    }
+
+    fun save(context: Context) {
+        val saved = split.name + ":" + split.slots.joinToString(",") { widgets.getValue(it).name }
+        preferences(context).edit().putString(KEY, saved).apply()
+    }
 
     companion object {
-        val DEFAULT = HomeLayout(Slot.RIGHT_HALF, mapOf(Slot.TOP_LEFT to Widget.AUDIO, Slot.BOTTOM_LEFT to Widget.WEATHER))
+        private const val KEY = "layout"
+
+        val DEFAULT = HomeLayout(
+            Split.THREE_HALF_RIGHT,
+            mapOf(Slot.TOP_LEFT to Widget.AUDIO, Slot.BOTTOM_LEFT to Widget.WEATHER, Slot.RIGHT_HALF to Widget.NAVIGATION),
+        )
+
+        private fun preferences(context: Context) = context.getSharedPreferences("home", Context.MODE_PRIVATE)
+
+        fun load(context: Context): HomeLayout {
+            val saved = preferences(context).getString(KEY, null)?.split(":") ?: return DEFAULT
+            val split = Split.entries.firstOrNull { it.name == saved[0] } ?: return DEFAULT
+            val widgets = saved.getOrElse(1) { "" }.split(",").mapNotNull { name -> Widget.entries.firstOrNull { it.name == name } }
+            if (widgets.size != split.slots.size || widgets.distinct().size != widgets.size) return DEFAULT
+            return HomeLayout(split, split.slots.zip(widgets).toMap())
+                .takeIf { it.navigation?.isHalf != false } ?: DEFAULT
+        }
     }
 }
 
-/** The cards of a [HomeLayout]. The navigation half is left empty and untouched. */
+/** The cards of a [HomeLayout]. The map's half is left empty and untouched. */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
@@ -48,6 +116,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
         val areaHeight = metrics.height - metrics.barHeight
         val margin = (u * 1.5f).roundToInt()
         for ((slot, widget) in layout.widgets) {
+            if (widget == Widget.NAVIGATION) continue
             // A darker backing, so the map behind the cards' half doesn't compete with them.
             val cell = FrameLayout(context).apply {
                 setBackgroundColor(Color.argb(150, 4, 8, 13))
@@ -60,8 +129,12 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
                 topMargin = (slot.top * areaHeight).roundToInt()
             })
             // Keeps a card at the screen's edge out from under a camera cutout.
-            if (slot.left == 0f) cell.setOnApplyWindowInsetsListener { view, insets ->
-                view.setPadding(margin + (insets.displayCutout?.safeInsetLeft ?: 0), margin, margin, margin)
+            val atLeft = slot.left == 0f
+            val atRight = slot.left + slot.width == 1f
+            cell.setOnApplyWindowInsetsListener { view, insets ->
+                val left = if (atLeft) insets.displayCutout?.safeInsetLeft ?: 0 else 0
+                val right = if (atRight) insets.displayCutout?.safeInsetRight ?: 0 else 0
+                view.setPadding(margin + left, margin, margin + right, margin)
                 insets
             }
         }
@@ -73,6 +146,20 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
         val pad = (u * 3).roundToInt()
         setPadding(pad, pad, pad, pad)
         when (widget) {
+            Widget.NAVIGATION -> {} // The map itself; no card.
+            Widget.PHONE -> {
+                addView(text(R.string.menu_phone, 5f))
+                addView(centred(icon(R.drawable.ic_phone, 12f)), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                addView(text(R.string.widget_weather_note, 3.9f))
+            }
+            Widget.CLOCK -> {
+                val time = TextClock(context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 12)
+                    setTextColor(Color.rgb(243, 242, 255))
+                    includeFontPadding = false
+                }
+                addView(centred(time), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            }
             Widget.AUDIO -> {
                 addView(text(R.string.menu_audio, 5f))
                 addView(centred(text(R.string.widget_audio_idle, 6f)), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
