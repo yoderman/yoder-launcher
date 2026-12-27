@@ -27,6 +27,13 @@
     <string name="audio_now_playing">Now Playing</string>
     <string name="audio_songs">Song List</string>
     <string name="audio_sound">Sound</string>
+    <string name="sound_tone">Treble/Mid/Bass</string>
+    <string name="sound_balance">Fader/Balance</string>
+    <string name="sound_levelizer">Automatic Sound Levelizer</string>
+    <string name="level_high">High</string>
+    <string name="level_mid">Mid</string>
+    <string name="level_low">Low</string>
+    <string name="level_off">Off</string>
     <string name="source_am">AM</string>
     <string name="source_fm">FM</string>
     <string name="source_bluetooth">Bluetooth</string>
