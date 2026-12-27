@@ -6,7 +6,7 @@ apk=$1
 out=$2
 package=io.github.yoderman.yoderlauncher
 mkdir -p "$out"
-trap 'adb logcat -d > "$out/logcat.txt"; for f in "$out"/*.png; do echo "IMG $(basename "$f" .png)"; base64 -w 4000 "$f"; echo IMGEND; done' EXIT
+trap 'adb logcat -d > "$out/logcat.txt"' EXIT
 
 fail() {
   echo "FAIL: $1"
@@ -50,17 +50,6 @@ adb shell am force-stop "$package"
 adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapActivity"
 wait_idle "$before"
 shot 3-relaunched
-
-# Temporary: screenshots of the new Setup screens, by position on a 1024x600 screen.
-t() { adb shell input tap "$1" "$2"; sleep "${4:-4}"; shot "$3"; }
-back() { adb shell input keyevent BACK; sleep 4; shot "$1"; }
-sleep 8
-t 964 556 04-home; t 60 42 05-menu; t 401 435 06-setup; t 600 143 07-clock; t 600 371 08-clock24
-t 600 143 09-zones; t 600 447 10-mountain; back 11-general
-t 600 219 12-languages; t 600 371 13-general-fr 10
-adb shell input swipe 700 500 700 150 600; sleep 3; shot 14-general-fr-2
-back 15-menu-fr; t 401 213 16-audio-fr; back 17-menu-fr
-t 401 435 18-setup-fr; t 600 219 19-languages-fr; t 600 447 20-general-es 10; t 600 143 21-clock-es
 
 adb shell pidof "$package" > /dev/null || fail "the app is not running"
 if adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal|Map failed"; then fail "the app reported an error"; fi
