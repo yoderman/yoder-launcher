@@ -20,16 +20,6 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
 
-      # Takes several minutes, so the result is kept until the script changes.
-      - uses: actions/cache@v4
-        id: map
-        with:
-          path: map-data/colorado-springs.mbtiles
-          key: map-${{ hashFiles('ci/make-map.sh') }}
-      - name: Make the map
-        if: steps.map.outputs.cache-hit != 'true'
-        run: ci/make-map.sh
-
       # Without the secrets (a fork, say) the APK is signed with a throwaway key and never released.
       - name: Load signing key
         env:

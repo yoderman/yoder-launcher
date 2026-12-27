@@ -5,8 +5,8 @@ Android 9 (minSdk 28) and is first being built for an Atoto A5L.
 
 ## Where it stands
 
-So far it is a full-screen, landscape map of the Colorado Springs area that works with no internet
-connection and follows your GPS position. The button at the top of the map rail steps through north up,
+So far it is a full-screen, landscape map that follows your GPS position and, once maps are downloaded
+under Software Update, works with no internet connection. The button at the top of the map rail steps through north up,
 heading up and 3D. Drag, turn or zoom the map to look around, and the same button brings you back. **Home** shows the map beside audio and weather
 cards (dummies for now), under a title bar with the clock and status icons; tapping the title switches between Home and a Menu of tiles, where only
 **Destination** does anything so far.
@@ -16,24 +16,24 @@ cards (dummies for now), under a title bar with the clock and status icons; tapp
 A newer APK installs over the old one, keeping its data.
 
 - Map drawing: [MapLibre Native](https://github.com/maplibre/maplibre-native), OpenGL ES build
-- Map data: [OpenMapTiles](https://openmaptiles.org/) schema, made from the Geofabrik Colorado extract
-  with [Planetiler](https://github.com/onthegomap/planetiler) (`ci/make-map.sh`)
+- Map data: [OpenMapTiles](https://openmaptiles.org/) schema, downloaded from
+  [yoder-maps](https://github.com/yoderman/yoder-maps). The app only carries a world outline
+  (`app/src/main/assets/world.pmtiles`, zoom levels 0 and 1 of the planet pack)
 - Map style: [OSM Bright](https://github.com/openmaptiles/osm-bright-gl-style), in
   `app/src/main/assets/bright`
 
 ## Updating
 
-In the app, **Menu > Setup > General > Software Update** checks this repository's releases, the only
-thing the app ever contacts, and hands a newer APK to Android's installer. `release-notes.txt` is what
+In the app, **Menu > Setup > General > Software Update** checks the releases of this repository and of
+yoder-maps (the only places the app contacts) for a newer APK and newer maps. `release-notes.txt` is what
 it shows about a release.
 
 ## Building
 
 GitHub Actions builds the APK on every push, and each build from `main` becomes a release.
 
-To build it yourself, with JDK 17, the Android SDK and Docker:
+To build it yourself, with JDK 17 and the Android SDK:
 
-    ci/make-map.sh
     ./gradlew assembleRelease
 
 The first build downloads the map fonts, and checks them against a fixed checksum.

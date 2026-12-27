@@ -58,8 +58,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The tiles inside are already compressed; storing the file as is makes the first-launch copy faster.
-    androidResources { noCompress += "mbtiles" }
+    // The map engine reads parts of the file straight from the APK, which needs it stored as is.
+    androidResources { noCompress += "pmtiles" }
 
     lint {
         // The head unit runs Android 9 and the app is not going to the Play Store.
@@ -75,14 +75,13 @@ dependencies {
 }
 
 /**
- * Gathers the map made by ci/make-map.sh and downloads the map fonts. Both are too big to keep in git.
+ * Downloads the map fonts, which are too big to keep in git.
  * The map's text is Yoder Sans: the ranges it has characters in are in git (see ci/make-glyphs.js),
  * and every other range is Open Sans under the same name.
  */
 abstract class FetchMapData : DefaultTask() {
     @get:Input abstract val url: Property<String>
     @get:Input abstract val sha256: Property<String>
-    @get:InputFile abstract val tiles: RegularFileProperty
     @get:InputFile abstract val license: RegularFileProperty
     @get:InputDirectory abstract val glyphs: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
@@ -111,7 +110,6 @@ abstract class FetchMapData : DefaultTask() {
             from(archives.zipTree(zip)) {
                 include("fonts/Open Sans Regular/**", "fonts/Open Sans Bold/**", "fonts/Open Sans Italic/**")
             }
-            from(tiles)
             from(license) // Shown on the Software Information page.
             into(outputDir)
         }
@@ -126,7 +124,6 @@ abstract class FetchMapData : DefaultTask() {
 }
 
 val fetchMapData = tasks.register<FetchMapData>("fetchMapData") {
-    tiles.set(rootProject.layout.projectDirectory.file("map-data/colorado-springs.mbtiles"))
     license.set(rootProject.layout.projectDirectory.file("LICENSE"))
     glyphs.set(layout.projectDirectory.dir("src/main/assets/fonts"))
     url.set("https://github.com/maptiler/tileserver-gl/releases/download/v1.3.0/test_data.zip")

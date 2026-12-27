@@ -1,1 +1,1 @@
-New: the brightness page now has three previews (test pattern, settings, map), paged with arrows, and a slider you can tap or drag.
+The app is much smaller: the Colorado Springs map is no longer built in. Download maps under Software Update.
