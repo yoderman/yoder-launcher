@@ -56,7 +56,10 @@ class Palette(
     val rule get() = faded(line, 87)
 
     /** The background of a page that covers the map. */
-    fun panel() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(panelTop, panelBottom))
+    fun panel(): GradientDrawable {
+        val ends = if (Theme.gradient) intArrayOf(panelTop, panelBottom) else IntArray(2) { halfway(panelTop, panelBottom) }
+        return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, ends)
+    }
 }
 
 private fun dayPalette(accent: Int, lit: Int, list: Int, selected: Int, cardBottom: Int, glow: Int) = Palette(
@@ -158,7 +161,20 @@ enum class Theme(
     );
 
     companion object {
-        var current = BLUE
+        var dayColor = BLUE
+            private set
+        var nightColor = BLUE
+            private set
+
+        /** The theme in use now. */
+        val current get() = if (dayMode) dayColor else nightColor
+
+        /** The dots on the cards. */
+        var texture = true
+            private set
+
+        /** The fade on the cards and pages. */
+        var gradient = true
             private set
         var dayMode = false
             private set
@@ -168,8 +184,14 @@ enum class Theme(
             private set
 
         fun load(context: Context) {
-            val saved = preferences(context).getString(KEY, null)
-            current = entries.firstOrNull { it.name == saved } ?: BLUE
+            fun saved(key: String) =
+                preferences(context).getString(key, null).let { name -> entries.firstOrNull { it.name == name } }
+            // Before day and night had their own, there was one theme for both.
+            val both = saved(KEY) ?: BLUE
+            dayColor = saved(DAY_COLOR) ?: both
+            nightColor = saved(NIGHT_COLOR) ?: both
+            texture = preferences(context).getBoolean(TEXTURE, true)
+            gradient = preferences(context).getBoolean(GRADIENT, true)
             dayMode = preferences(context).getBoolean(DAY, false)
             auto = preferences(context).getBoolean(AUTO, false)
         }
@@ -197,9 +219,25 @@ enum class Theme(
             return true
         }
 
+        /** One theme for both day and night. */
         fun choose(context: Context, theme: Theme) {
-            current = theme
-            preferences(context).edit().putString(KEY, theme.name).apply()
+            chooseColor(context, true, theme)
+            chooseColor(context, false, theme)
+        }
+
+        fun chooseColor(context: Context, day: Boolean, theme: Theme) {
+            if (day) dayColor = theme else nightColor = theme
+            preferences(context).edit().putString(if (day) DAY_COLOR else NIGHT_COLOR, theme.name).apply()
+        }
+
+        fun chooseTexture(context: Context, on: Boolean) {
+            texture = on
+            preferences(context).edit().putBoolean(TEXTURE, on).apply()
+        }
+
+        fun chooseGradient(context: Context, on: Boolean) {
+            gradient = on
+            preferences(context).edit().putBoolean(GRADIENT, on).apply()
         }
 
         fun chooseDay(context: Context, on: Boolean) {
@@ -210,6 +248,10 @@ enum class Theme(
         private fun preferences(context: Context) = context.getSharedPreferences("theme", Context.MODE_PRIVATE)
 
         private const val KEY = "theme"
+        private const val DAY_COLOR = "day_theme"
+        private const val NIGHT_COLOR = "night_theme"
+        private const val TEXTURE = "texture"
+        private const val GRADIENT = "gradient"
         private const val DAY = "day"
         private const val AUTO = "auto_day"
         private const val APPLIED = "auto_night_applied"
@@ -220,6 +262,10 @@ private fun rgb(value: Int) = value or Color.BLACK
 
 // Written as 0xAARRGGBB; those with a high alpha don't fit an Int as literals.
 private fun argb(value: Long) = value.toInt()
+
+/** The colour midway between two. */
+fun halfway(a: Int, b: Int) =
+    Color.rgb((Color.red(a) + Color.red(b)) / 2, (Color.green(a) + Color.green(b)) / 2, (Color.blue(a) + Color.blue(b)) / 2)
 
 /** [color] at the given opacity. */
 fun faded(color: Int, alpha: Int) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
