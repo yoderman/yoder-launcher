@@ -490,7 +490,13 @@ class MapActivity : Activity() {
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
         val divider = homeLayout.split.divider(metrics.width)
-        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) divider + rail.stripWidth else 0
+        // The button strip covers the map's left edge (and, at the screen's edge, so does any cutout).
+        val left = when {
+            !onHome -> 0
+            homeLayout.navigation == Slot.RIGHT_HALF -> divider + rail.stripWidth
+            homeLayout.navigation == Slot.LEFT_HALF -> rail.stripWidth + cutoutLeft
+            else -> 0
+        }
         val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
         val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
         val top = bar + ahead

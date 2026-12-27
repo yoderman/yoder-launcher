@@ -18,6 +18,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val TILES = 4 // Items on show at once; the arrow brings the rest.
+private const val ARROW_WIDTH = 15f // Of each page arrow's touch area, in units.
 
 /** The pages of splits, in the order they are offered, two to a row: even columns, then 70/30 ones. */
 private val SPLIT_PAGES = listOf(
@@ -133,9 +134,9 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
         }
         mark()
         val row = LinearLayout(context)
-        row.addView(previous, LayoutParams(px(10f), MATCH_PARENT))
+        row.addView(previous, LayoutParams(px(ARROW_WIDTH), MATCH_PARENT))
         row.addView(pager, LayoutParams(0, MATCH_PARENT, 1f))
-        row.addView(next, LayoutParams(px(10f), MATCH_PARENT))
+        row.addView(next, LayoutParams(px(ARROW_WIDTH), MATCH_PARENT))
         body.addView(row, LayoutParams(MATCH_PARENT, height))
         val line = LinearLayout(context).apply { gravity = Gravity.CENTER }
         for (dot in dots) {
@@ -169,8 +170,8 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
     private fun arrow(forward: Boolean, action: () -> Unit) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
         rotation = if (forward) -90f else 90f
-        val pad = px(2f)
-        setPadding(pad, pad, pad, pad)
+        val side = px((ARROW_WIDTH - 6f) / 2) // Leaves a chevron six units wide.
+        setPadding(side, px(2f), side, px(2f))
         setOnClickListener { action() }
     }
 
@@ -228,13 +229,13 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     private fun splits() {
         heading(R.string.customize_layout_question)
-        paged(SPLIT_PAGES.map(::grid), splitPage, px(58f)) { splitPage = it }
+        paged(SPLIT_PAGES.map(::grid), splitPage, 2 * px(28f) + px(2f)) { splitPage = it }
     }
 
     // One page of splits.
     private fun grid(splits: List<Split>) = LinearLayout(context).apply {
         orientation = VERTICAL
-        for (row in splits.chunked(2)) {
+        splits.chunked(2).forEachIndexed { index, row ->
             val line = LinearLayout(context).apply { gravity = Gravity.CENTER_HORIZONTAL }
             for (split in row) {
                 val tile = FrameLayout(context).apply {
@@ -248,7 +249,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
                     marginEnd = px(1f)
                 })
             }
-            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
+            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (index > 0) topMargin = px(2f) })
         }
     }
 

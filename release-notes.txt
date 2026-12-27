@@ -1,1 +1,1 @@
-Change Layout has a second page with 30/70 and 70/30 splits. The map always takes the wider side.
+Fixes: the layout pictures are centred, the page arrows are easier to tap, and the car is centred when the map is on the left.
