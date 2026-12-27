@@ -61,7 +61,10 @@ object Updater {
                     .maxByOrNull { it.version }
                 val current = MapStore.installed(context)?.version ?: 0L
                 val maps = listOfNotNull(usbMaps, onlineMaps.getOrNull()?.let { it to emptyMap<String, File>() })
-                    .filter { it.first.version > current }
+                    // The installed version again counts if this app can use more of it than it has.
+                    .filter { (maps, _) ->
+                        maps.version > current || maps.version == current && maps.packs.any { !MapStore.has(context, it) }
+                    }
                     .maxByOrNull { it.first.version }
                 Updates(app, maps?.first, maps?.second.orEmpty())
             })

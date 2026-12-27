@@ -1,1 +1,1 @@
-The app and map now use the Yoder Sans font.
+The map now shows hill shading and mountain peaks. Check for Update under Software Update to download the terrain.
