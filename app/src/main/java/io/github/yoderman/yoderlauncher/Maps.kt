@@ -8,6 +8,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.security.MessageDigest
 import kotlin.concurrent.thread
 import kotlin.math.max
@@ -85,6 +86,16 @@ object MapStore {
         val partial = File(folder(context), "$INSTALLED.part")
         partial.writeText(catalog.toJson().toString())
         if (!partial.renameTo(File(folder(context), INSTALLED))) throw IOException("Could not save the map list")
+    }
+
+    /** What unfinished and replaced downloads have left behind: nothing the installed list names. */
+    fun leftovers(context: Context): List<File> {
+        val listed = runCatching {
+            MapCatalog.parse(File(folder(context), INSTALLED).readText()).packs.map { fileFor(context, it).name }
+        }.getOrDefault(emptyList())
+        val maps = folder(context).listFiles().orEmpty()
+            .filter { it.name.endsWith(".part") || it.name.endsWith(".pmtiles") && it.name !in listed }
+        return maps + listOfNotNull(File(context.cacheDir, APK_NAME).takeIf { it.exists() })
     }
 
     /** Removes maps that have been replaced. Only safe before the map has opened any. */
@@ -182,16 +193,51 @@ object MapUpdate {
     @Volatile var onProgress: (() -> Unit)? = null
     @Volatile var onInstalled: (() -> Unit)? = null
 
+    /** The download was stopped by [cancel]; what had arrived is kept. */
+    class Cancelled : IOException("Cancelled")
+
+    @Volatile private var cancelled = false
+    @Volatile private var discarding = false
+    @Volatile private var connection: HttpURLConnection? = null
+
+    /** Stops the download under way, if there is one. The next one carries on from where this got to. */
+    fun cancel() {
+        if (percent == null) return
+        cancelled = true
+        // Unblocks a read on a stalled link. Closing a connection counts as network use.
+        connection?.let { thread { it.disconnect() } }
+    }
+
+    /** Stops any download and deletes what unfinished ones have left. */
+    fun discard(context: Context) {
+        if (percent == null) {
+            MapStore.leftovers(context).forEach { it.delete() }
+        } else {
+            discarding = true
+            cancel()
+        }
+    }
+
+    private fun stopIfCancelled() {
+        if (cancelled) throw Cancelled()
+    }
+
     fun start(context: Context, catalog: MapCatalog, local: Map<String, File>, done: (failure: Throwable?) -> Unit) {
         if (percent != null) return
         percent = 0
+        cancelled = false
+        discarding = false
         thread(name = "map-update") {
             val result = runCatching { fetch(context, catalog, local) }
             result.onFailure { Log.e(TAG, "Map update failed", it) }
+            // Cancelling can surface as whatever error the closed connection gave.
+            val failure = result.exceptionOrNull()?.let { if (cancelled) Cancelled() else it }
+            connection = null
+            if (discarding) MapStore.leftovers(context).forEach { it.delete() }
             percent = null
             onProgress?.invoke()
-            if (result.isSuccess) onInstalled?.invoke()
-            done(result.exceptionOrNull())
+            if (failure == null) onInstalled?.invoke()
+            done(failure)
         }
     }
 
@@ -207,6 +253,7 @@ object MapUpdate {
 
         var before = 0L
         for (pack in wanted) {
+            stopIfCancelled()
             val partial = partials.getValue(pack)
             val progress = { bytes: Long ->
                 val now = ((before + bytes) * 100 / total).toInt()
@@ -236,6 +283,8 @@ object MapUpdate {
         val from = partial.length()
         if (from == pack.size) return
         val connection = openConnection(pack.url)
+        this.connection = connection
+        stopIfCancelled()
         if (from > 0) connection.setRequestProperty("Range", "bytes=$from-")
         val resumed = connection.responseCode == 206
         connection.inputStream.use { copy(it, partial, resumed, progress) }
@@ -246,6 +295,7 @@ object MapUpdate {
         FileOutputStream(target, append).use { output ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
+                stopIfCancelled()
                 val count = input.read(buffer)
                 if (count < 0) break
                 output.write(buffer, 0, count)
@@ -260,6 +310,7 @@ object MapUpdate {
         file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
+                stopIfCancelled()
                 val count = input.read(buffer)
                 if (count < 0) break
                 digest.update(buffer, 0, count)

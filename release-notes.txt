@@ -1,1 +1,1 @@
-Radio: stations show FCC call letters (hold one in the Station List to pick its own name or a custom one). With the new Radio+: a Scan button in the Station List, and hold previous/next to seek.
+Software Update Setting (under Setup > General): an automatic update check, a switch for downloading navigation maps (off unless you turn it on) and a way to delete partial downloads. Map downloads can be cancelled, and app updates now install before maps.

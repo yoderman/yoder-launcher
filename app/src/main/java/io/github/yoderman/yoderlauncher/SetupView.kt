@@ -41,6 +41,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         ROOT(R.string.menu_setup),
         EMPTY(R.string.menu_setup), // Titled after the row that opened it.
         SOFTWARE(R.string.software_update),
+        UPDATE_SETTINGS(R.string.update_settings),
         DETAIL(R.string.update_detail),
         TERMS(R.string.update_terms),
         ABOUT(R.string.row_software_info),
@@ -99,6 +100,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 Row.Pick(R.string.row_keyboard, listOf(R.string.value_qwerty, R.string.value_qwertz, R.string.value_abc)),
                 Row.Toggle(R.string.row_animation, on = true),
                 Row.Page(R.string.software_update, Step.SOFTWARE),
+                Row.Page(R.string.row_software_update_setting, Step.UPDATE_SETTINGS),
                 Row.Page(R.string.row_software_info, Step.ABOUT),
                 Row.Page(R.string.row_permissions, Step.PERMISSIONS),
             ),
@@ -182,7 +184,12 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         installing.visibility = GONE
         split.reset()
         MapUpdate.onProgress = {
-            post { if (step == Step.SOFTWARE && popup == null) open(Step.SOFTWARE) }
+            post {
+                if (popup != null) return@post
+                if (step == Step.SOFTWARE) open(Step.SOFTWARE)
+                // Its Delete row depends on what the download has left.
+                if (step == Step.UPDATE_SETTINGS && MapUpdate.percent == null) open(step, split.scrolledTo)
+            }
         }
         Updater.onNotInstalled = { cancelled ->
             post {
@@ -210,7 +217,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             step == Step.ROOT -> leave()
             step == Step.CUSTOMIZE -> if (!customize.stepBack()) open(Step.ROOT, listScroll)
             step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT || step == Step.PERMISSIONS ||
-                step == Step.THEME -> open(Step.ROOT, listScroll)
+                step == Step.THEME || step == Step.UPDATE_SETTINGS -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             step == Step.NETWORKS -> open(Step.ROOT)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
@@ -265,6 +272,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 Step.THEME -> list(themeRows())
                 Step.EMPTY -> column()
                 Step.SOFTWARE -> software()
+                Step.UPDATE_SETTINGS -> updateSettings()
                 Step.DETAIL -> notes(button(R.string.update_ok) { open(Step.TERMS) })
                 Step.TERMS -> notes(
                     button(R.string.update_agree) { confirm() },
@@ -276,7 +284,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
-            rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME,
+            rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
+                next == Step.UPDATE_SETTINGS,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -773,6 +782,45 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         return true
     }
 
+    private fun updateSettings() = list(
+        listOf(
+            Row.Switch(R.string.row_auto_check, UpdateSettings.autoCheck(context)) {
+                UpdateSettings.setAutoCheck(context, !UpdateSettings.autoCheck(context))
+                open(Step.UPDATE_SETTINGS)
+            },
+            Row.Switch(R.string.row_download_maps, UpdateSettings.downloadMaps(context)) {
+                val on = !UpdateSettings.downloadMaps(context)
+                UpdateSettings.setDownloadMaps(context, on)
+                if (!on) MapUpdate.cancel()
+                open(Step.UPDATE_SETTINGS)
+            },
+            Row.Link(
+                R.string.row_delete_partial,
+                enabled = MapUpdate.percent != null || MapStore.leftovers(context).isNotEmpty(),
+            ) { confirmDelete() },
+        ),
+    ).apply {
+        addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val reset = button(R.string.update_default) {
+            UpdateSettings.setAutoCheck(context, false)
+            UpdateSettings.setDownloadMaps(context, false)
+            MapUpdate.cancel()
+            open(Step.UPDATE_SETTINGS)
+        }
+        addView(reset, LinearLayout.LayoutParams(px(32f), px(9.6f)).apply { setMargins(px(3.7f), px(2f), 0, px(2f)) })
+    }
+
+    private fun confirmDelete() = dialog(
+        context.getString(R.string.update_delete_confirm),
+        button(R.string.update_yes) {
+            dismiss()
+            MapUpdate.discard(context.applicationContext)
+            // While a download is still stopping, onProgress redraws once it has.
+            open(Step.UPDATE_SETTINGS)
+        },
+        button(R.string.update_no, action = ::dismiss),
+    )
+
     private fun software() = page().apply {
         forgetMissing()
         addView(text(context.getString(R.string.update_model, Build.MODEL), 5f).apply { setPadding(0, 0, 0, px(5f)) })
@@ -790,7 +838,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             button(R.string.update_model_info) {},
             button(R.string.update_history) {},
             if (MapUpdate.percent != null) {
-                button(R.string.update_downloading, primary = true) {}
+                button(R.string.update_cancel_download, primary = true) { MapUpdate.cancel() }
             } else if (found == null) {
                 button(R.string.update_check, primary = true) { check() }
             } else {
@@ -852,7 +900,14 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     private fun notes(vararg actions: View) = page().apply {
         addView(rule())
-        val maps = found?.maps?.let { context.getString(R.string.update_maps_note, it.version) }
+        // An app update goes in first; maps are offered again by the next check.
+        val maps = found?.maps?.let {
+            if (found?.app == null) {
+                context.getString(R.string.update_maps_note, it.version)
+            } else {
+                context.getString(R.string.update_maps_later, it.version)
+            }
+        }
         val notes = listOfNotNull(found?.app?.notes, maps).joinToString("\n\n")
         addView(text(notes, 5f).apply { setPadding(0, px(3.6f), 0, px(3f)) })
         addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -867,8 +922,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             notice(R.string.update_drive_removed)
             return
         }
-        val bytes = (updates.app?.size ?: 0L) +
-            (updates.maps?.packs?.filterNot { MapStore.has(context, it) }?.sumOf { it.size } ?: 0L)
+        val bytes = updates.app?.size
+            ?: updates.maps?.packs?.filterNot { MapStore.has(context, it) }?.sumOf { it.size } ?: 0L
         val size = String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
         dialog(
             context.getString(R.string.update_confirm, size),
@@ -880,13 +935,16 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         )
     }
 
-    /** Maps first, in the background so the map stays usable; then the app, which restarts it. */
+    /**
+     * The app alone if there is a newer one, so that a long map download never holds it up. Otherwise
+     * the maps, in the background so the map stays usable.
+     */
     private fun start(updates: Updates) {
-        val maps = updates.maps
-        if (maps == null) {
-            updates.app?.let(::install)
+        updates.app?.let {
+            install(it)
             return
         }
+        val maps = updates.maps ?: return
         found = null
         MapUpdate.start(context.applicationContext, maps, updates.mapFiles) { failure ->
             post {
@@ -896,11 +954,10 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                         found = updates
                         open(Step.SOFTWARE)
                     }
+                    if (failure is MapUpdate.Cancelled) return@post
                     // Stays up, so the reason can be read and passed on.
                     val reason = failure.message ?: failure.javaClass.simpleName
                     dialog(context.getString(R.string.update_failed_because, reason), button(R.string.update_ok, action = ::dismiss))
-                } else {
-                    updates.app?.let(::install)
                 }
             }
         }
@@ -934,6 +991,15 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     private fun dialog(message: String, vararg actions: View): View {
         dismiss()
+        val shade = messageBox(message, *actions)
+        val host = if (full.visibility == VISIBLE) full else split.panel
+        host.addView(shade, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        popup = shade
+        return shade
+    }
+
+    /** A message over a dimmed page, for whoever adds it to show. */
+    fun messageBox(message: String, vararg actions: View): View {
         val box = column().apply {
             background = GradientDrawable().apply {
                 setColor(faded(palette.popup, 240))
@@ -943,7 +1009,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             addView(text(message, 5f).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 0, 0, px(1.2f)) })
             if (actions.isNotEmpty()) addView(buttons(*actions))
         }
-        val shade = FrameLayout(context).apply {
+        return FrameLayout(context).apply {
             setBackgroundColor(palette.dim)
             isClickable = true
             addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply {
@@ -951,10 +1017,6 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 rightMargin = px(4.5f)
             })
         }
-        val host = if (full.visibility == VISIBLE) full else split.panel
-        host.addView(shade, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        popup = shade
-        return shade
     }
 
     private fun dismiss() {

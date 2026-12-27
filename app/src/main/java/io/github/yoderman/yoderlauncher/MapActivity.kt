@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.ConnectivityManager
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
@@ -105,6 +106,7 @@ class MapActivity : Activity() {
         }
     }
     private lateinit var carIcon: CarIcon
+    private var networkWatcher: ConnectivityManager.NetworkCallback? = null
     private var shownHeading = 0f // Eases towards [heading], for the icon.
     private var turning: ValueAnimator? = null
     private var drawnHeading = Float.NaN
@@ -221,6 +223,7 @@ class MapActivity : Activity() {
         mapView.addOnDidBecomeIdleListener { Log.i(TAG, "Map idle") }
 
         MapUpdate.onInstalled = { runOnUiThread(::reloadMap) }
+        checkForUpdatesAtStart()
         thread(name = "map-data") {
             try {
                 MapStore.cleanUp(this)
@@ -788,6 +791,45 @@ class MapActivity : Activity() {
         gpsStatus.visibility = View.VISIBLE
     }
 
+    /**
+     * With Automatic Update Check on, looks once a run for new software, as soon as there is a network
+     * to look on, and only says so: nothing is downloaded.
+     */
+    private fun checkForUpdatesAtStart() {
+        if (checkedForUpdates || !UpdateSettings.autoCheck(this)) return
+        val watcher = object : ConnectivityManager.NetworkCallback() {
+            private var checking = false
+
+            override fun onAvailable(network: android.net.Network) {
+                if (checking || checkedForUpdates) return
+                checking = true
+                Updater.check(applicationContext) { result ->
+                    runOnUiThread {
+                        checking = false
+                        // A failure waits for the next network.
+                        val updates = result.getOrNull() ?: return@runOnUiThread
+                        checkedForUpdates = true
+                        stopWatchingNetwork()
+                        if (!isDestroyed && (updates.app != null || updates.maps != null)) announceUpdate()
+                    }
+                }
+            }
+        }
+        networkWatcher = watcher
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(watcher)
+    }
+
+    private fun stopWatchingNetwork() {
+        networkWatcher?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+        networkWatcher = null
+    }
+
+    private fun announceUpdate() {
+        val message = setup.messageBox(getString(R.string.update_found_at_start))
+        root.addView(message, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        message.postDelayed({ root.removeView(message) }, UPDATE_NOTICE_MILLIS)
+    }
+
     private fun hasLocationPermission() =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -917,6 +959,7 @@ class MapActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopWatchingNetwork()
         turning?.cancel()
         map = null // Nothing redraws the car from here on.
         mapView.onDestroy()
@@ -935,6 +978,8 @@ class MapActivity : Activity() {
 
     private companion object {
         var creditGone = false // Lasts as long as the process, so a recreated screen doesn't bring it back.
+        var checkedForUpdates = false // The start-up check is once a run, too.
+        const val UPDATE_NOTICE_MILLIS = 5000L
         const val CREDIT_MILLIS = 5000L
         const val FADE_MILLIS = 600L
         const val TAG = "YoderMap"
