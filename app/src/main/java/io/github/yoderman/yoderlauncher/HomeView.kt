@@ -215,7 +215,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
             Widget.CLOCK -> {
                 val time = TextClock(context).apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
-                    setTextColor(Color.rgb(243, 242, 255))
+                    setTextColor(Theme.current.ink)
                     includeFontPadding = false
                     typeface = resources.getFont(R.font.yoder_sans_regular)
                 }
@@ -242,7 +242,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
     private fun text(label: Int, size: Float) = AppText(context).apply {
         setText(label)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(Color.rgb(243, 242, 255))
+        setTextColor(Theme.current.ink)
         includeFontPadding = false
     }
 

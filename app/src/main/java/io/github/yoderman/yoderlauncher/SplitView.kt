@@ -43,9 +43,7 @@ class SplitView(
 
     init {
         orientation = HORIZONTAL
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(33, 39, 78), Color.rgb(11, 13, 16)),
-        )
+        background = Theme.current.panel()
         isClickable = true // Touches must not fall through to the map.
 
         list = CategoryList(context, categories, onSelect)
@@ -163,16 +161,16 @@ class SplitView(
             val x = width / 2f
             button(canvas, x, rowHeight / 2f, up = true, enabled = scroll.scrollY > 0)
             button(canvas, x, height - rowHeight / 2f, up = false, enabled = scroll.scrollY < overflow)
-            paint.color = Color.argb(110, 126, 142, 203)
+            paint.color = Theme.current.accent(110)
             canvas.drawRect(x - u * 0.2f, trackTop, x + u * 0.2f, trackTop + trackLength, paint)
-            paint.color = Color.rgb(170, 184, 240)
+            paint.color = Theme.current.lit
             val top = thumbTop(overflow)
             canvas.drawRoundRect(x - u, top, x + u, top + thumbLength(overflow), u, u, paint)
         }
 
         // A circle holding a double chevron.
         private fun button(canvas: Canvas, x: Float, y: Float, up: Boolean, enabled: Boolean) {
-            paint.color = Color.argb(if (enabled) 130 else 50, 126, 142, 203)
+            paint.color = Theme.current.accent(if (enabled) 130 else 50)
             canvas.drawCircle(x, y, u * 4.4f, paint)
             paint.color = Color.argb(if (enabled) 255 else 90, 255, 255, 255)
             paint.strokeWidth = u * 0.6f
@@ -203,7 +201,7 @@ class EdgeColumn(context: Context, onBack: () -> Unit) : LinearLayout(context) {
         gravity = Gravity.CENTER_HORIZONTAL
         val button = ImageView(context).apply {
             setImageResource(R.drawable.ic_back)
-            setBackgroundColor(Color.argb(158, 126, 142, 203))
+            setBackgroundColor(Theme.current.accent(158))
             val pad = (u * 0.5f).roundToInt()
             setPadding(pad, pad, pad, pad)
         }

@@ -84,7 +84,7 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
             label = this
             setText(title)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.u * 6.9f)
-            setTextColor(Color.rgb(244, 244, 246))
+            setTextColor(Theme.current.title)
             includeFontPadding = false
             // The touch target is the bar's full height and a little wider than the word.
             gravity = Gravity.CENTER_VERTICAL
@@ -105,15 +105,16 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
     }
 }
 
-/** A menu tile's face: a dark blue gradient, a glow and halftone dots rising from the bottom, a fine border. */
+/** A menu tile's face: a dark gradient in the theme's colour, a glow and halftone dots rising from the bottom, a fine border. */
 class CardDrawable(private val u: Float) : Drawable() {
+    private val theme = Theme.current
     private val fill = Paint()
     private val glow = Paint()
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(150, 165, 235) }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.dot }
     private val border = Paint().apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f
-        color = Color.argb(224, 214, 218, 238)
+        color = theme.border
     }
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
@@ -121,11 +122,11 @@ class CardDrawable(private val u: Float) : Drawable() {
         val h = bounds.height().toFloat()
         fill.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(Color.rgb(12, 15, 17), Color.rgb(20, 26, 39), Color.rgb(38, 43, 82)),
+            intArrayOf(theme.cardTop, theme.cardMiddle, theme.cardBottom),
             floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP,
         )
         glow.shader = RadialGradient(
-            w / 2, h * 1.22f, h * 0.8f, Color.argb(97, 96, 116, 214), Color.TRANSPARENT, Shader.TileMode.CLAMP,
+            w / 2, h * 1.22f, h * 0.8f, theme.glow, Color.TRANSPARENT, Shader.TileMode.CLAMP,
         )
     }
 

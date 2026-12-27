@@ -43,9 +43,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     init {
         orientation = HORIZONTAL
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(33, 39, 78), Color.rgb(11, 13, 16)),
-        )
+        background = Theme.current.panel()
         isClickable = true // Touches must not fall through to the map.
         addView(body, LayoutParams(0, MATCH_PARENT, 1f))
         // The back button's column, the same one the rest of Setup has.
@@ -192,7 +190,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
             val line = LinearLayout(context).apply { gravity = Gravity.CENTER_HORIZONTAL }
             for (split in row) {
                 val tile = FrameLayout(context).apply {
-                    setBackgroundColor(TILE_COLOR)
+                    setBackgroundColor(Theme.current.accent(70))
                     val picture = drawing(split) { View(context).apply { background = outline() } }
                     addView(picture, FrameLayout.LayoutParams(px(40f), px(23f), Gravity.CENTER))
                     setOnClickListener { choose(home.switch(context, split)) }
@@ -212,27 +210,23 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
     }
 
     private fun outline() = GradientDrawable().apply {
-        setStroke(px(0.3f).coerceAtLeast(1), Color.argb(224, 214, 218, 238))
+        setStroke(px(0.3f).coerceAtLeast(1), Theme.current.border)
     }
 
     private fun button(label: String, action: (() -> Unit)? = null) = text(label, 5.4f).apply {
         gravity = Gravity.CENTER
-        setBackgroundColor(TILE_COLOR)
+        setBackgroundColor(Theme.current.accent(70))
         if (action != null) setOnClickListener { action() }
     }
 
     private fun text(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(Color.rgb(243, 242, 255))
+        setTextColor(Theme.current.ink)
         includeFontPadding = false
     }
 
     private fun px(units: Float) = (u * units).roundToInt()
-
-    private companion object {
-        val TILE_COLOR = Color.argb(70, 126, 142, 203)
-    }
 }
 
 /** Lays its children out as the areas of a [split] of Home, the first child in the first and so on. */

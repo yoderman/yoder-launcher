@@ -36,7 +36,7 @@ const val PERMISSION_REQUEST = 3
  * yet, and every other row that opens a page opens an empty one.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(context) {
+class SetupView(context: Context, private val leave: () -> Unit, private val retheme: () -> Unit) : FrameLayout(context) {
     private enum class Step(val title: Int) {
         ROOT(R.string.menu_setup),
         EMPTY(R.string.menu_setup), // Titled after the row that opened it.
@@ -61,6 +61,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private sealed class Row(val label: Int) {
         class Page(label: Int, val step: Step = Step.EMPTY) : Row(label)
         class Pick(label: Int, val values: List<Int>, var chosen: Int = 0) : Row(label)
+        class Themes(label: Int) : Row(label)
         class Toggle(label: Int, var on: Boolean) : Row(label)
         class Permission(val grant: Grant) : Row(grant.label)
         class Switch(label: Int, val on: Boolean, val enabled: Boolean = true, val flip: () -> Unit) : Row(label)
@@ -83,10 +84,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                     listOf(R.string.value_english, R.string.value_french, R.string.value_spanish),
                 ),
                 Row.Page(R.string.row_customize_home, Step.CUSTOMIZE),
-                Row.Pick(
-                    R.string.row_theme,
-                    listOf(R.string.value_blue, R.string.value_amber, R.string.value_red, R.string.value_green),
-                ),
+                Row.Themes(R.string.row_theme),
                 Row.Pick(
                     R.string.row_units,
                     listOf(R.string.value_kml, R.string.value_l100, R.string.value_mpg_us, R.string.value_mpg_imperial),
@@ -139,7 +137,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     )
 
     private var section = 0
-    private var unrolled: Row.Pick? = null // The choice list showing under its row.
+    private var unrolled: Row? = null // The choice list showing under its row.
     private var emptyTitle = R.string.menu_setup
     private var listScroll = 0
     private var aboutScroll = 0
@@ -168,9 +166,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         addView(customize, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         addView(full, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         full.visibility = GONE
-        full.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(33, 39, 78), Color.rgb(11, 13, 16)),
-        )
+        full.background = Theme.current.panel()
         full.isClickable = true // Touches must not fall through to the map.
         full.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
@@ -284,6 +280,12 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                     addView(rule())
                 }
             }
+            if (row === unrolled && row is Row.Themes) {
+                for (theme in Theme.entries) {
+                    addView(choice(theme), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
+                    addView(rule())
+                }
+            }
         }
     }
 
@@ -311,8 +313,18 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
             }
             is Row.Pick -> {
                 val open = row === unrolled
-                if (open) setBackgroundColor(Color.argb(90, 126, 142, 203))
+                if (open) setBackgroundColor(Theme.current.accent(90))
                 addView(text(row.values[row.chosen], 5f))
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_down)
+                    if (open) rotation = 180f
+                }, LinearLayout.LayoutParams(px(5f), px(5f)).apply { marginStart = px(3f) })
+                setOnClickListener { unroll(if (open) null else row) }
+            }
+            is Row.Themes -> {
+                val open = row === unrolled
+                if (open) setBackgroundColor(Theme.current.accent(90))
+                addView(swatch(Theme.current))
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.ic_down)
                     if (open) rotation = 180f
@@ -614,22 +626,12 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         if (silenced) show(appSettings(context))
     }
 
-    private fun unroll(row: Row.Pick?) {
+    private fun unroll(row: Row?) {
         unrolled = row
         open(Step.ROOT, split.scrolledTo)
     }
 
-    private fun choice(row: Row.Pick, index: Int, value: Int) = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(px(6f), 0, px(2.7f), 0)
-        val radio = View(context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setStroke(px(0.5f).coerceAtLeast(1), Color.WHITE)
-                if (index == row.chosen) setColor(Color.rgb(126, 142, 203))
-            }
-        }
-        addView(radio, LinearLayout.LayoutParams(px(4.4f), px(4.4f)).apply { marginEnd = px(3f) })
+    private fun choice(row: Row.Pick, index: Int, value: Int) = option(index == row.chosen).apply {
         addView(text(value, 5f))
         setOnClickListener {
             row.chosen = index
@@ -637,11 +639,52 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         }
     }
 
+    private fun choice(theme: Theme) = option(theme == Theme.current).apply {
+        addView(swatch(theme), (swatchSize()).apply { marginEnd = px(3f) })
+        addView(text(theme.label, 5f))
+        setOnClickListener {
+            if (theme == Theme.current) return@setOnClickListener unroll(null)
+            Theme.choose(context, theme)
+            // Not while this row is still handling its tap: the whole page is about to be replaced.
+            post { retheme() }
+        }
+    }
+
+    private fun option(on: Boolean) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(6f), 0, px(2.7f), 0)
+        val radio = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(px(0.5f).coerceAtLeast(1), Color.WHITE)
+                if (on) setColor(Theme.current.accent)
+            }
+        }
+        addView(radio, LinearLayout.LayoutParams(px(4.4f), px(4.4f)).apply { marginEnd = px(3f) })
+    }
+
+    private fun swatch(theme: Theme) = View(context).apply {
+        background = SwatchDrawable(theme)
+        layoutParams = swatchSize()
+    }
+
+    private fun swatchSize() = LinearLayout.LayoutParams(px(14f), px(7f))
+
+    /** Carries on where [old] was before the theme changed: what was set, and the place in General. */
+    fun takeOver(old: SetupView) {
+        for ((mine, theirs) in sections.flatMap { it.rows }.zip(old.sections.flatMap { it.rows })) {
+            if (mine is Row.Pick && theirs is Row.Pick) mine.chosen = theirs.chosen
+            if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
+        }
+        found = old.found
+        open(Step.ROOT, old.split.scrolledTo)
+    }
+
     // As in the reference: a marker at the left edge, lit when on, and the word.
     private fun switch(on: Boolean) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(Color.argb(30, 255, 255, 255))
-        val bar = View(context).apply { setBackgroundColor(if (on) Color.rgb(170, 184, 240) else Color.argb(70, 255, 255, 255)) }
+        val bar = View(context).apply { setBackgroundColor(if (on) Theme.current.lit else Color.argb(70, 255, 255, 255)) }
         addView(bar, LinearLayout.LayoutParams(px(3f), MATCH_PARENT))
         addView(text(if (on) R.string.value_on else R.string.value_off, 5f).apply {
             gravity = Gravity.CENTER
@@ -780,7 +823,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private fun installScreen() = column().apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        setBackgroundColor(Color.rgb(22, 26, 47))
+        setBackgroundColor(halfway(Theme.current.panelTop, Theme.current.panelBottom))
         isClickable = true
         setPadding(px(4.6f), px(5f), px(4.6f), px(6f))
         addView(text(R.string.update_installing, 5f), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -800,7 +843,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         dismiss()
         val box = column().apply {
             background = GradientDrawable().apply {
-                setColor(Color.argb(240, 9, 12, 20))
+                setColor(faded(Theme.current.popup, 240))
                 setStroke(1, Color.argb(140, 255, 255, 255))
             }
             setPadding(px(4f), px(4.4f), px(4f), px(3.2f))
@@ -828,12 +871,15 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private fun px(units: Float) = (u * units).roundToInt()
 
+    private fun halfway(a: Int, b: Int) =
+        Color.rgb((Color.red(a) + Color.red(b)) / 2, (Color.green(a) + Color.green(b)) / 2, (Color.blue(a) + Color.blue(b)) / 2)
+
     private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     private fun page() = column().apply { setPadding(px(4.6f), px(3.2f), px(4.6f), px(3f)) }
 
     private fun rule() = View(context).apply {
-        setBackgroundColor(Color.argb(87, 160, 168, 215))
+        setBackgroundColor(Theme.current.rule)
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 1)
     }
 
@@ -842,7 +888,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private fun text(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(Color.rgb(243, 242, 255))
+        setTextColor(Theme.current.ink)
     }
 
     private fun tableRow(label: String, current: String, new: String, size: Float) = LinearLayout(context).apply {
@@ -855,7 +901,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private fun button(label: Int, primary: Boolean = false, action: () -> Unit) = text(label, 4.4f).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
-            setColor(if (primary) Color.argb(158, 126, 142, 203) else Color.argb(26, 255, 255, 255))
+            setColor(if (primary) Theme.current.accent(158) else Color.argb(26, 255, 255, 255))
             setStroke(1, Color.argb(if (primary) 115 else 77, 255, 255, 255))
         }
         isClickable = true
