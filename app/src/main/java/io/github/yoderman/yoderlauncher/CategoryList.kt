@@ -28,8 +28,8 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
-    val rowHeight = (u * 12.6f).roundToInt()
-    val headroom = (u * 3.5f).roundToInt()
+    val rowHeight = metrics.rowHeight
+    val headroom = metrics.headroom
     val slots = ((metrics.height - metrics.barHeight - headroom) / rowHeight).coerceAtLeast(3)
     private var first = 0
     private var selected = 0

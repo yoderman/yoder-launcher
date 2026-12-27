@@ -28,7 +28,7 @@ private val SPLIT_GRID = listOf(Split.FOUR, Split.TWO, Split.THREE_HALF_RIGHT, S
  * Home can be split. Every choice is saved as it is made.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : LinearLayout(context) {
+class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(context) {
     private enum class Step { ITEMS, PLACE, SPLITS }
 
     private val metrics = ScreenMetrics(context)
@@ -37,14 +37,22 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
     private var step = Step.ITEMS
     private var chosen = Widget.NAVIGATION // The item being placed.
     private var page = 0 // Of the items.
+    private val body = LinearLayout(context).apply { orientation = VERTICAL }
 
     init {
-        orientation = VERTICAL
+        orientation = HORIZONTAL
         background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(33, 39, 78), Color.rgb(11, 13, 16)),
         )
         isClickable = true // Touches must not fall through to the map.
-        padClearOfCutout(px(3f), px(3f))
+        addView(body, LayoutParams(0, MATCH_PARENT, 1f))
+        // The back button's column, the same one the rest of Setup has.
+        val edge = EdgeColumn(context, onBack)
+        addView(edge, LayoutParams(edge.baseWidth, MATCH_PARENT))
+        setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(px(3f) + (insets.displayCutout?.safeInsetLeft ?: 0), 0, 0, 0)
+            insets
+        }
     }
 
     fun open() {
@@ -62,7 +70,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
 
     private fun show(next: Step) {
         step = next
-        removeAllViews()
+        body.removeAllViews()
         when (next) {
             Step.ITEMS -> items()
             Step.PLACE -> place()
@@ -77,7 +85,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
     }
 
     private fun items() {
-        addView(heading(R.string.customize_question, 5.4f), LayoutParams(MATCH_PARENT, px(18f)))
+        heading(R.string.customize_question)
         val pages = Widget.entries.chunked(TILES)
         val dots = pages.indices.map { dot() }
         lateinit var pager: Pager
@@ -97,7 +105,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
         row.addView(previous, LayoutParams(px(10f), MATCH_PARENT))
         row.addView(pager, LayoutParams(0, MATCH_PARENT, 1f))
         row.addView(next, LayoutParams(px(10f), MATCH_PARENT))
-        addView(row, LayoutParams(MATCH_PARENT, px(21f)))
+        body.addView(row, LayoutParams(MATCH_PARENT, px(21f)))
         val line = LinearLayout(context).apply { gravity = Gravity.CENTER }
         for (dot in dots) {
             line.addView(dot, LayoutParams(px(1.4f), px(1.4f)).apply {
@@ -105,7 +113,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
                 marginEnd = px(1f)
             })
         }
-        addView(line, LayoutParams(MATCH_PARENT, px(8f)))
+        body.addView(line, LayoutParams(MATCH_PARENT, px(8f)))
         val bottom = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         bottom.addView(preview(), LayoutParams(px(58f), px(34f)).apply { marginStart = px(10f) })
         val change = button(context.getString(R.string.customize_change_layout)) { show(Step.SPLITS) }
@@ -113,21 +121,16 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
             marginStart = px(12f)
             marginEnd = px(10f)
         })
-        addView(bottom, LayoutParams(MATCH_PARENT, 0, 1f))
+        body.addView(bottom, LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
-    // The words for the step, and the back button.
-    private fun heading(words: Int, size: Float) = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(text(context.getString(words), size), LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(10f) })
-        val back = ImageView(context).apply {
-            setImageResource(R.drawable.ic_back)
-            setBackgroundColor(Color.argb(158, 126, 142, 203))
-            val pad = px(0.5f)
-            setPadding(pad, pad, pad, pad)
-            setOnClickListener { onBack() }
-        }
-        addView(back, LayoutParams(px(15f), px(11f)).apply { marginEnd = px(10f) })
+    // The words for the step, level with the back button.
+    private fun heading(words: Int) {
+        val view = text(context.getString(words), 5f).apply { gravity = Gravity.CENTER_VERTICAL }
+        body.addView(view, LayoutParams(MATCH_PARENT, metrics.rowHeight).apply {
+            topMargin = metrics.headroom
+            marginStart = px(7f)
+        })
     }
 
     // One page of item tiles.
@@ -174,7 +177,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
 
     /** The large picture of Home: tapping an area puts the chosen item there. */
     private fun place() {
-        addView(heading(R.string.customize_area, 4.8f), LayoutParams(MATCH_PARENT, px(13f)))
+        heading(R.string.customize_area)
         val name = context.getString(R.string.customize_chosen, context.getString(chosen.label))
         val banner = text(name, 4.8f).apply {
             setTextColor(Color.rgb(20, 24, 40))
@@ -186,9 +189,9 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
         val top = LinearLayout(context)
         top.addView(banner, LayoutParams(0, MATCH_PARENT, 1f))
         top.addView(View(context), LayoutParams(0, MATCH_PARENT, 1f))
-        addView(top, LayoutParams(MATCH_PARENT, px(8f)).apply {
+        body.addView(top, LayoutParams(MATCH_PARENT, px(8f)).apply {
             marginStart = px(5f)
-            marginEnd = px(5f)
+            marginEnd = px(2f)
         })
 
         // Takes whatever room is left, so cutouts can't push it off the screen.
@@ -202,15 +205,15 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
                 if (result != null) setOnClickListener { choose(result) }
             }
         }
-        addView(large, LayoutParams(MATCH_PARENT, 0, 1f).apply {
+        body.addView(large, LayoutParams(MATCH_PARENT, 0, 1f).apply {
             marginStart = px(5f)
-            marginEnd = px(5f)
+            marginEnd = px(2f)
             bottomMargin = px(3f)
         })
     }
 
     private fun splits() {
-        addView(heading(R.string.customize_layout_question, 5.4f), LayoutParams(MATCH_PARENT, px(18f)))
+        heading(R.string.customize_layout_question)
         for (row in SPLIT_GRID.chunked(2)) {
             val line = LinearLayout(context).apply { gravity = Gravity.CENTER_HORIZONTAL }
             for (split in row) {
@@ -225,7 +228,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
                     marginEnd = px(1f)
                 })
             }
-            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
+            body.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
         }
     }
 

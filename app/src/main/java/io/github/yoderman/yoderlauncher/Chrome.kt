@@ -31,6 +31,8 @@ class ScreenMetrics(context: Context) {
     val u: Float
     val menuUnit: Float
     val barHeight: Int
+    val rowHeight: Int // Of a list under the title bar.
+    val headroom: Int // Between the title bar and the first row.
     val sidePadding: Int
     val width: Int
     val height: Int
@@ -45,6 +47,8 @@ class ScreenMetrics(context: Context) {
         // Capped by width too, so the four tiles always fit on a squarer screen.
         menuUnit = min(u, width * 0.00586f)
         barHeight = (u * 14).roundToInt()
+        rowHeight = (u * 12.6f).roundToInt()
+        headroom = (u * 3.5f).roundToInt()
         sidePadding = max(u * 2.4f, 16 * screen.density).roundToInt() // Clear of rounded corners.
     }
 }
