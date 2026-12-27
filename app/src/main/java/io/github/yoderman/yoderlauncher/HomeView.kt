@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -114,8 +115,8 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
 
     init {
         val areaHeight = metrics.height - metrics.barHeight
-        // One gap everywhere: at the screen's edges, at the map, and between two cards, which each
-        // give half of it.
+        // Each half has the same gap all round its cards, so two halves of cards are two gaps apart,
+        // with a line down the centre. Stacked cards share one gap. The map takes its half whole.
         val gap = (u * 1.5f).roundToInt()
         val half = gap / 2
         val cards = layout.widgets.filterValues { it != Widget.NAVIGATION }
@@ -128,9 +129,6 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
 
             val atLeft = slot.left == 0f
             val atRight = slot.left + slot.width == 1f
-            val cardBeside = cards.keys.any { it.left != slot.left }
-            val before = if (!atLeft && cardBeside) gap - half else gap
-            val after = if (!atRight && cardBeside) half else gap
             val above = if (slot.top == 0f) gap else gap - half
             val below = if (slot.top + slot.height == 1f) gap else half
 
@@ -138,7 +136,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
             val cell = FrameLayout(context).apply {
                 setBackgroundColor(Color.argb(150, 4, 8, 13))
                 isClickable = true
-                setPadding(before, above, after, below)
+                setPadding(gap, above, gap, below)
                 addView(card(widget), LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             addView(cell, LayoutParams(right - x, bottom - y).apply {
@@ -149,9 +147,15 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
             cell.setOnApplyWindowInsetsListener { view, insets ->
                 val cutLeft = if (atLeft) insets.displayCutout?.safeInsetLeft ?: 0 else 0
                 val cutRight = if (atRight) insets.displayCutout?.safeInsetRight ?: 0 else 0
-                view.setPadding(before + cutLeft, above, after + cutRight, below)
+                view.setPadding(gap + cutLeft, above, gap + cutRight, below)
                 insets
             }
+        }
+        // With the map on Home, the edge of its button strip or of its half is the centre already.
+        if (layout.navigation == null) {
+            val line = View(context).apply { setBackgroundColor(Color.argb(97, 255, 255, 255)) }
+            val thick = (u * 0.25f).roundToInt().coerceAtLeast(1)
+            addView(line, LayoutParams(thick, areaHeight).apply { leftMargin = (metrics.width - thick) / 2 })
         }
     }
 
@@ -205,7 +209,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
         layoutParams = LinearLayout.LayoutParams((u * size).roundToInt(), (u * size).roundToInt())
     }
 
-    private fun centred(view: android.view.View) = FrameLayout(context).apply {
+    private fun centred(view: View) = FrameLayout(context).apply {
         addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 

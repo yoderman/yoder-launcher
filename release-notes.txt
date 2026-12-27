@@ -1,1 +1,1 @@
-Home: the gap between widgets is now the same everywhere.
+Home: each half now has the same gap all round its widgets, with a line down the centre.
