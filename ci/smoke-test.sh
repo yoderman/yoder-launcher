@@ -44,7 +44,7 @@ done
 wait_idle "$before"
 shot 2-panned
 
-# Relaunch, which reuses the map file copied on first launch.
+# Relaunch, to check it comes back up.
 before=$(idle_count)
 adb shell am force-stop "$package"
 adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapActivity"

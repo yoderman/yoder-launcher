@@ -52,7 +52,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Shows the bundled Colorado Springs map full screen, following the GPS position. */
+/** Shows the map full screen, following the GPS position. */
 class MapActivity : Activity() {
     /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles; APPS the picked apps;
      * DISPLAY the screen's own settings. */
@@ -122,7 +122,7 @@ class MapActivity : Activity() {
             // The compass would be a second, different way back to north up.
             .compassEnabled(false)
             .tiltGesturesEnabled(false)
-            .minZoomPreference(MIN_ZOOM)
+            .minZoomPreference(WORLD_MIN_ZOOM)
         mapView = MapView(this, options)
         mapView.onCreate(savedInstanceState)
         status = overlayLabel(getString(R.string.preparing))
@@ -220,6 +220,7 @@ class MapActivity : Activity() {
         thread(name = "map-data") {
             try {
                 MapStore.cleanUp(this)
+                File(filesDir, "colorado-springs.mbtiles").delete() // Came with earlier versions.
                 val style = loadStyle()
                 runOnUiThread { if (!isDestroyed) showMap(style) }
             } catch (e: IOException) {
@@ -421,18 +422,19 @@ class MapActivity : Activity() {
     }
 
     /**
-     * The downloaded maps cover the world, so they can be zoomed much further out than the bundled one:
-     * to about a continent, less when tilted, where far-off map would otherwise run out. Panning stops
+     * The downloaded maps can be zoomed out to about a continent, less when tilted, where far-off map
+     * would otherwise run out. The bundled outline has no detail, so it stays zoomed out. Panning stops
      * short of the date line, so the world doesn't come round again.
      */
     private fun limitCamera(map: MapLibreMap) {
         val worldZoom = if (mode == ViewMode.FOLLOW_3D) WORLD_MIN_ZOOM_3D else WORLD_MIN_ZOOM
-        map.setMinZoomPreference(if (downloadedMaps) worldZoom else MIN_ZOOM)
+        map.setMinZoomPreference(if (downloadedMaps) worldZoom else WORLD_MIN_ZOOM)
+        map.setMaxZoomPreference(if (downloadedMaps) MAX_ZOOM else OUTLINE_MAX_ZOOM)
         // Half the screen's width in degrees of longitude, when zoomed all the way out.
         val widthDp = resources.displayMetrics.run { widthPixels / density }
         val edge = 180.0 - widthDp / (TILE_DP * 2.0.pow(WORLD_MIN_ZOOM)) * 180.0
         map.setLatLngBoundsForCameraTarget(
-            if (downloadedMaps) LatLngBounds.from(MAX_LATITUDE, edge, -MAX_LATITUDE, -edge) else null,
+            LatLngBounds.from(MAX_LATITUDE, edge, -MAX_LATITUDE, -edge),
         )
     }
 
@@ -740,9 +742,8 @@ class MapActivity : Activity() {
         location?.forceLocationUpdate(shown)
         turnCarTo(heading)
 
-        val onMap = fix.latitude in SOUTH..NORTH && fix.longitude in WEST..EAST
         when {
-            !onMap && !downloadedMaps -> showGpsStatus(R.string.outside_map)
+            !downloadedMaps -> showGpsStatus(R.string.no_maps)
             fix.provider != LocationManager.GPS_PROVIDER -> showGpsStatus(R.string.gps_rough)
             else -> gpsStatus.visibility = View.GONE
         }
@@ -784,25 +785,16 @@ class MapActivity : Activity() {
         if (started) startPositionUpdates()
     }
 
-    /** MapLibre reads MBTiles only from a real file, so the bundled map is copied out on first launch. */
-    private fun copyTiles(): File {
-        val target = File(filesDir, TILES)
-        val size = assets.openFd(TILES).use { it.length }
-        if (target.length() == size) return target
-
-        val partial = File(filesDir, "$TILES.part")
-        assets.open(TILES).use { input -> partial.outputStream().use { input.copyTo(it) } }
-        if (!partial.renameTo(target)) throw IOException("Could not save $target")
-        return target
-    }
-
-    /** The downloaded maps if there are any, otherwise the Colorado Springs map that comes with the app. */
+    /**
+     * The downloaded maps if there are any, otherwise the outline of the world that comes with the
+     * app, which is only enough to show roughly where the car is.
+     */
     private fun loadStyle(): String {
         val base = assets.open("bright/style.json").bufferedReader().use { it.readText() }
         val maps = MapStore.installed(this)
         downloadedMaps = maps != null
         if (maps != null) return MapStore.style(this, base, maps)
-        return base.replace("mbtiles://{mbtiles}", "mbtiles://${copyTiles().absolutePath}")
+        return base.replace("mbtiles://{mbtiles}", "pmtiles://asset://$WORLD_OUTLINE")
     }
 
     private fun showError(message: String) {
@@ -908,7 +900,7 @@ class MapActivity : Activity() {
         const val CREDIT_MILLIS = 5000L
         const val FADE_MILLIS = 600L
         const val TAG = "YoderMap"
-        const val TILES = "colorado-springs.mbtiles"
+        const val WORLD_OUTLINE = "world.pmtiles" // Zoom levels 0 and 1 of the planet pack.
         const val BUILDINGS_3D = "building-3d" // The layer's name in the style.
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0
@@ -916,7 +908,8 @@ class MapActivity : Activity() {
         const val ZOOM_MILLIS = 250
         val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         const val AHEAD_SHARE = 0.4
-        const val MIN_ZOOM = 9.0
+        const val OUTLINE_MAX_ZOOM = 4.0
+        const val MAX_ZOOM = 20.0
         const val WORLD_MIN_ZOOM = 3.0
         const val WORLD_MIN_ZOOM_3D = 6.0
         const val MAX_LATITUDE = 75.0
@@ -928,11 +921,6 @@ class MapActivity : Activity() {
         const val BLANK_IMAGE = "car-blank"
         const val MOVING_SPEED = 1f // Metres per second, a slow walk.
 
-        // The area the bundled map covers; matches ci/make-map.sh.
-        const val WEST = -105.15
-        const val SOUTH = 38.62
-        const val EAST = -104.50
-        const val NORTH = 39.15
 
         const val CORNER_MARGIN_DP = 16
         const val LOCATION_REQUEST = 1

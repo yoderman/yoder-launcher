@@ -1,1 +1,1 @@
-New: Setup > General > Theme Setting opens its own panel: theme, Day/Night/Auto, texture and gradient switches, and separate day and night colors.
+The app is much smaller: the Colorado Springs map is no longer built in; download maps under Software Update. The theme preview in Setup now matches day or night.
