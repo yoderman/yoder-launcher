@@ -93,7 +93,7 @@ class MapActivity : Activity() {
     private lateinit var credits: List<View> // The map credit, where it shows.
     private lateinit var setup: SetupView
     private lateinit var apps: AppsView
-    private lateinit var display: DisplayView
+    private lateinit var displayPage: DisplayView
     private lateinit var root: FrameLayout
     private var blackout: View? = null // Over everything while the screen is off.
     private val dayNightClock = object : Runnable {
@@ -176,7 +176,7 @@ class MapActivity : Activity() {
         statusCluster = StatusCluster(this)
         setup = newSetup()
         apps = newApps()
-        display = newDisplay()
+        displayPage = newDisplay()
         homeLayout = HomeLayout.load(this)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
@@ -198,7 +198,7 @@ class MapActivity : Activity() {
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(setup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(apps, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(display, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(displayPage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         }
         setContentView(root)
@@ -256,7 +256,7 @@ class MapActivity : Activity() {
         this, R.string.menu_title, menuItems(), R.string.map_credit,
         onTitle = { showPage(Page.HOME) },
         onDisplay = {
-            display.open()
+            displayPage.open()
             showPage(Page.DISPLAY)
         },
     ).apply { visibility = View.GONE }
@@ -313,7 +313,7 @@ class MapActivity : Activity() {
             val night = DayNight.isNight(this)
             if (night != null && Theme.follow(this, night)) retheme()
         }
-        display.refresh()
+        displayPage.refresh()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -338,10 +338,10 @@ class MapActivity : Activity() {
         menu = newMenu().also { replace(menu, it) }
         homeBar = newHomeBar().also { replace(homeBar, it) }
         apps = newApps().also { replace(apps, it) }
-        val oldDisplay = display
-        display = newDisplay()
-        replace(oldDisplay, display)
-        display.takeOver(oldDisplay)
+        val oldDisplay = displayPage
+        displayPage = newDisplay()
+        replace(oldDisplay, displayPage)
+        displayPage.takeOver(oldDisplay)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
         credits = listOf(credits.first(), menu.footerText)
@@ -372,7 +372,7 @@ class MapActivity : Activity() {
         page = next
         // Catches up on a change that waited for Setup or Apps to be left.
         if (next != Page.SETUP && next != Page.APPS) mapView.post(::followDayNight)
-        display.visibility = if (next == Page.DISPLAY) View.VISIBLE else View.GONE
+        displayPage.visibility = if (next == Page.DISPLAY) View.VISIBLE else View.GONE
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
@@ -396,7 +396,7 @@ class MapActivity : Activity() {
     override fun onBackPressed() {
         if (blackout != null) return screenOn()
         when (page) {
-            Page.DISPLAY -> if (!display.stepBack()) showPage(Page.MENU)
+            Page.DISPLAY -> if (!displayPage.stepBack()) showPage(Page.MENU)
             Page.SETUP -> setup.back()
             Page.APPS -> if (!apps.stepBack()) showPage(Page.MENU)
             Page.MENU -> showPage(Page.HOME)
