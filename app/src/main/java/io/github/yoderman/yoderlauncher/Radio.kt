@@ -43,6 +43,19 @@ object Radio {
     private const val PACKAGE = "fi.radioplus.app" // A build of one's own may add a suffix.
     private const val STATIONS = "radio_plus:stations"
 
+    // The seek and scan commands of the fork of Radio+ for this car, and where it says it is searching.
+    private const val ACTION = "fi.radioplus.app.action."
+    private const val TUNING = "fi.radioplus.app.extra.TUNING"
+
+    /** Whether this Radio+ takes [seek] and [scan]. */
+    var canSearch = false
+        private set
+
+    var scanning = false
+        private set
+
+    private var app: Context? = null
+
     private var browser: MediaBrowser? = null
     private var controller: MediaController? = null
     private val watchers = mutableSetOf<() -> Unit>()
@@ -65,6 +78,8 @@ object Radio {
         waiting = then
         if (browser != null) return
         val app = context.applicationContext
+        this.app = app
+        StationNames.load(app, ::changed)
         val service = app.packageManager
             .queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
             .map { it.serviceInfo }
@@ -81,6 +96,27 @@ object Radio {
             null,
         ).also { it.connect() }
     }
+
+    fun seek(up: Boolean) = send(if (up) "SEEK_UP" else "SEEK_DOWN")
+
+    /** Has the radio search the whole band and save what it finds. */
+    fun scan(am: Boolean) = send(if (am) "SCAN_AM" else "SCAN_FM")
+
+    fun stopScan() = send("SCAN_STOP")
+
+    private fun send(command: String) {
+        controller?.transportControls?.sendCustomAction(ACTION + command, null)
+    }
+
+    /** What to show for [station], as [StationNames] has it. */
+    fun nameOf(station: Station) =
+        app?.let { StationNames.name(it, station.am, station.khz, station.name) } ?: station.name
+
+    /** Redraws after a station's name was changed. */
+    fun renamed() = changed()
+
+    /** The station a media ID of Radio+'s stands for. */
+    fun fromId(id: String?) = station(id)
 
     fun tune(station: Station) {
         controller?.transportControls?.playFromMediaId(station.id, null)
@@ -126,6 +162,8 @@ object Radio {
         controller = null
         stations = null
         playing = false
+        canSearch = false
+        scanning = false
         settle(State.FAILED)
     }
 
@@ -154,6 +192,8 @@ object Radio {
 
     private fun read(state: PlaybackState?) {
         playing = state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING
+        canSearch = state?.customActions?.any { it.action == ACTION + "SCAN_AM" } == true
+        scanning = state?.extras?.getString(TUNING) == "scan"
         changed()
     }
 

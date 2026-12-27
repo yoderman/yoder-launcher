@@ -9,9 +9,11 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
 import android.text.TextUtils
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -40,6 +42,16 @@ class NowPlayingView(context: Context, private val u: Float) : View(context) {
     private val line = RectF() // Where the position line can be taken hold of.
     private var held = -1
     private var dragged: Float? = null // Where the finger has the position, from 0 to 1.
+
+    // Previous or next held down: the radio seeks, and letting go then does nothing more.
+    private val seek = Runnable {
+        if (NowPlaying.track?.canSeekStations == true && (held == 0 || held == 2)) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            NowPlaying.seekStation(held == 2)
+            held = -1
+            invalidate()
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -169,6 +181,7 @@ class NowPlayingView(context: Context, private val u: Float) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 held = buttonAt(event)
+                postDelayed(seek, ViewConfiguration.getLongPressTimeout().toLong())
                 dragged = if (line.contains(event.x, event.y)) along(event) else null
             }
             MotionEvent.ACTION_MOVE -> {
@@ -176,6 +189,7 @@ class NowPlayingView(context: Context, private val u: Float) : View(context) {
                 if (held >= 0 && buttonAt(event) != held) held = -1
             }
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(seek)
                 val track = NowPlaying.track
                 dragged?.let { if (track != null) NowPlaying.seekTo((it * track.duration).toLong()) }
                 if (held >= 0 && buttonAt(event) == held) {
@@ -190,6 +204,7 @@ class NowPlayingView(context: Context, private val u: Float) : View(context) {
                 dragged = null
             }
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(seek)
                 held = -1
                 dragged = null
             }

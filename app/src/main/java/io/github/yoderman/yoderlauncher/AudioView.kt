@@ -1,6 +1,7 @@
 package io.github.yoderman.yoderlauncher
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -272,7 +274,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             val tuned = Radio.tuned?.takeIf { it.am == am }
             val band = context.getString(if (am) R.string.source_am else R.string.source_fm)
             frequency.text = if (tuned == null) band else "$band   ${tuned.frequency}"
-            name.text = tuned?.name.orEmpty()
+            name.text = tuned?.let(Radio::nameOf).orEmpty()
             words.text = when (Radio.state) {
                 Radio.State.MISSING -> context.getString(R.string.radio_missing)
                 Radio.State.FAILED -> context.getString(R.string.radio_failed)
@@ -296,6 +298,13 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         }
         previous = pageArrow(90f) { turn(-1) }
         next = pageArrow(-90f) { turn(1) }
+        // Holding an arrow seeks.
+        for ((arrow, up) in listOf(previous to false, next to true)) {
+            arrow.setOnLongClickListener {
+                if (Radio.canSearch) Radio.seek(up)
+                Radio.canSearch
+            }
+        }
         tiles.forEachIndexed { place, tile ->
             tile.view.setOnLongClickListener {
                 val index = presetPage * PRESETS_PER_PAGE + place
@@ -385,7 +394,17 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             isVerticalScrollBarEnabled = false
             overScrollMode = OVER_SCROLL_NEVER
         }
-        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, rows * row).apply { topMargin = metrics.headroom })
+        // The scan button stays put under the list.
+        val button = label("", 5.5f).apply {
+            gravity = Gravity.CENTER
+            setBackgroundColor(palette.accent(70))
+            setOnClickListener { if (Radio.scanning) Radio.stopScan() else Radio.scan(am) }
+        }
+        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, (rows - 1) * row).apply { topMargin = metrics.headroom })
+        body.addView(button, FrameLayout.LayoutParams(MATCH_PARENT, row - 1).apply {
+            topMargin = metrics.headroom + (rows - 1) * row
+            marginStart = px(2.7f)
+        })
         edge.back.visibility = GONE
         edge.addView(
             SplitView.ScrollColumn(context, scroll, u, row),
@@ -396,7 +415,13 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         val fill: () -> Unit = fill@{
             val stations = Radio.stations?.filter { it.am == am }.orEmpty()
             val tuned = Radio.tuned?.takeIf { it.am == am }
-            val now = listOf(Radio.state, stations, tuned?.khz)
+            button.visibility = if (Radio.canSearch) VISIBLE else GONE
+            button.text = if (Radio.scanning) {
+                context.getString(R.string.radio_stop_scan, Radio.tuned?.frequency.orEmpty())
+            } else {
+                context.getString(R.string.radio_scan)
+            }
+            val now = listOf(Radio.state, stations, tuned?.khz, stations.map(Radio::nameOf))
             if (now == shown) return@fill // Station words change often; the rows don't.
             shown = now
             val list = LinearLayout(context).apply { orientation = VERTICAL }
@@ -405,7 +430,8 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                     Radio.State.MISSING -> R.string.radio_missing
                     Radio.State.FAILED -> R.string.radio_failed
                     Radio.State.CONNECTING -> R.string.radio_connecting
-                    Radio.State.CONNECTED -> R.string.radio_no_stations
+                    Radio.State.CONNECTED ->
+                        if (Radio.canSearch) R.string.radio_none_yet else R.string.radio_no_stations
                 }), 4.8f).apply { setPadding(px(2.7f), px(3f), 0, 0) })
             }
             for (station in stations) {
@@ -430,8 +456,65 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         if (tuned) setBackgroundColor(palette.accent(170))
         val band = context.getString(if (station.am) R.string.source_am else R.string.source_fm)
         addView(label("$band ${station.frequency}", 5.5f), LayoutParams(px(32f), WRAP_CONTENT))
-        addView(label(station.name, 5f), LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(label(Radio.nameOf(station), 5f), LayoutParams(0, WRAP_CONTENT, 1f))
         setOnClickListener { Radio.tune(station) }
+        setOnLongClickListener {
+            chooseName(station)
+            true
+        }
+    }
+
+    // Holding a station in the list chooses what it is called.
+
+    private fun chooseName(station: Radio.Station) {
+        val letters = StationNames.callLetters(context, station.khz)
+        val choices = arrayOf(
+            context.getString(R.string.radio_name_letters, letters ?: context.getString(R.string.radio_name_none)),
+            context.getString(R.string.radio_name_own, station.name.ifEmpty { context.getString(R.string.radio_name_none) }),
+            context.getString(R.string.radio_name_custom),
+        )
+        val band = context.getString(if (station.am) R.string.source_am else R.string.source_fm)
+        AlertDialog.Builder(context)
+            .setTitle("$band ${station.frequency}")
+            .setSingleChoiceItems(choices, StationNames.kind(context, station.am, station.khz).ordinal) { dialog, chosen ->
+                dialog.dismiss()
+                when (StationNames.Kind.values()[chosen]) {
+                    StationNames.Kind.CALL_LETTERS -> StationNames.useCallLetters(context, station.am, station.khz)
+                    StationNames.Kind.OWN -> StationNames.useOwn(context, station.am, station.khz)
+                    StationNames.Kind.CUSTOM -> return@setSingleChoiceItems typeName(station)
+                }
+                renamed()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun typeName(station: Radio.Station) {
+        val field = EditText(context).apply {
+            setSingleLine()
+            setText(Radio.nameOf(station))
+            selectAll()
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.radio_name_custom)
+            .setView(field)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isEmpty()) {
+                    StationNames.useCallLetters(context, station.am, station.khz)
+                } else {
+                    StationNames.useCustom(context, station.am, station.khz, name)
+                }
+                renamed()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        field.requestFocus()
+    }
+
+    private fun renamed() {
+        Radio.renamed()
+        NowPlaying.refresh()
     }
 
     private fun label(words: String, size: Float) = AppText(context).apply {

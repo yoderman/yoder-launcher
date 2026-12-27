@@ -11,8 +11,10 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -43,6 +45,16 @@ class AudioCard(
     private val buttons = List(4) { RectF() } // Back, play or pause, on, allow access. Empty while not drawn.
     private var held = -1
     private val changed: () -> Unit = { invalidate() }
+
+    // Previous or next held down: the radio seeks, and letting go then does nothing more.
+    private val seek = Runnable {
+        if (NowPlaying.track?.canSeekStations == true && (held == 0 || held == 2)) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            NowPlaying.seekStation(held == 2)
+            held = -1
+            invalidate()
+        }
+    }
 
     init {
         background = CardDrawable(u)
@@ -247,8 +259,10 @@ class AudioCard(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 held = targetAt(event)
+                postDelayed(seek, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(seek)
                 if (held >= 0 && targetAt(event) == held) {
                     playSoundEffect(android.view.SoundEffectConstants.CLICK)
                     when (held) {
@@ -261,7 +275,10 @@ class AudioCard(
                 }
                 held = -1
             }
-            MotionEvent.ACTION_CANCEL -> held = -1
+            MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(seek)
+                held = -1
+            }
             MotionEvent.ACTION_MOVE -> if (held >= 0 && targetAt(event) != held) held = -1
         }
         invalidate()

@@ -41,6 +41,13 @@
     <string name="radio_failed">Couldn\'t reach Radio+.</string>
     <string name="radio_connecting">Connecting to Radio+.</string>
     <string name="radio_no_stations">No stations yet. Scan in Radio+.</string>
+    <string name="radio_none_yet">No stations yet.</string>
+    <string name="radio_scan">Scan</string>
+    <string name="radio_stop_scan">Stop scan  %1$s</string>
+    <string name="radio_name_letters">Call letters: %1$s</string>
+    <string name="radio_name_own">Station\'s own name: %1$s</string>
+    <string name="radio_name_custom">Custom name</string>
+    <string name="radio_name_none">none</string>
     <string name="menu_display">Display</string>
     <string name="widget_audio_idle">Audio Off</string>
     <string name="audio_no_access">Notification access is off.</string>
