@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -27,7 +28,7 @@ private val SPLIT_GRID = listOf(Split.FOUR, Split.TWO, Split.THREE_HALF_RIGHT, S
  * Home can be split. Every choice is saved as it is made.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : LinearLayout(context) {
+class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(context) {
     private enum class Step { ITEMS, PLACE, SPLITS }
 
     private val metrics = ScreenMetrics(context)
@@ -36,14 +37,22 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
     private var step = Step.ITEMS
     private var chosen = Widget.NAVIGATION // The item being placed.
     private var page = 0 // Of the items.
+    private val body = LinearLayout(context).apply { orientation = VERTICAL }
 
     init {
-        orientation = VERTICAL
+        orientation = HORIZONTAL
         background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(33, 39, 78), Color.rgb(11, 13, 16)),
         )
         isClickable = true // Touches must not fall through to the map.
-        padClearOfCutout(px(3f), px(3f))
+        addView(body, LayoutParams(0, MATCH_PARENT, 1f))
+        // The back button's column, the same one the rest of Setup has.
+        val edge = EdgeColumn(context, onBack)
+        addView(edge, LayoutParams(edge.baseWidth, MATCH_PARENT))
+        setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(px(3f) + (insets.displayCutout?.safeInsetLeft ?: 0), 0, 0, 0)
+            insets
+        }
     }
 
     fun open() {
@@ -61,7 +70,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
 
     private fun show(next: Step) {
         step = next
-        removeAllViews()
+        body.removeAllViews()
         when (next) {
             Step.ITEMS -> items()
             Step.PLACE -> place()
@@ -76,39 +85,58 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
     }
 
     private fun items() {
-        addView(heading(R.string.customize_question, 5.4f), LayoutParams(MATCH_PARENT, px(18f)))
-        addView(tiles(), LayoutParams(MATCH_PARENT, px(21f)))
-        addView(dots(), LayoutParams(MATCH_PARENT, px(8f)))
+        heading(R.string.customize_question)
+        val pages = Widget.entries.chunked(TILES)
+        val dots = pages.indices.map { dot() }
+        lateinit var pager: Pager
+        val previous = arrow(forward = false) { pager.turnTo(page - 1) }
+        val next = arrow(forward = true) { pager.turnTo(page + 1) }
+        fun mark() {
+            previous.visibility = if (page > 0) VISIBLE else INVISIBLE
+            next.visibility = if (page < pages.lastIndex) VISIBLE else INVISIBLE
+            dots.forEachIndexed { index, dot -> dot.alpha = if (index == page) 1f else 0.35f }
+        }
+        pager = Pager(context, pages.map(::tiles), page) {
+            page = it
+            mark()
+        }
+        mark()
+        val row = LinearLayout(context)
+        row.addView(previous, LayoutParams(px(10f), MATCH_PARENT))
+        row.addView(pager, LayoutParams(0, MATCH_PARENT, 1f))
+        row.addView(next, LayoutParams(px(10f), MATCH_PARENT))
+        body.addView(row, LayoutParams(MATCH_PARENT, px(21f)))
+        val line = LinearLayout(context).apply { gravity = Gravity.CENTER }
+        for (dot in dots) {
+            line.addView(dot, LayoutParams(px(1.4f), px(1.4f)).apply {
+                marginStart = px(1f)
+                marginEnd = px(1f)
+            })
+        }
+        body.addView(line, LayoutParams(MATCH_PARENT, px(8f)))
         val bottom = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        bottom.addView(preview(px(58f), px(34f)), LayoutParams(px(58f), px(34f)).apply { marginStart = px(10f) })
+        bottom.addView(preview(), LayoutParams(px(58f), px(34f)).apply { marginStart = px(10f) })
         val change = button(context.getString(R.string.customize_change_layout)) { show(Step.SPLITS) }
         bottom.addView(change, LayoutParams(0, px(12f), 1f).apply {
             marginStart = px(12f)
             marginEnd = px(10f)
         })
-        addView(bottom, LayoutParams(MATCH_PARENT, 0, 1f))
+        body.addView(bottom, LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
-    // The words for the step, and the back button.
-    private fun heading(words: Int, size: Float) = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(text(context.getString(words), size), LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(10f) })
-        val back = ImageView(context).apply {
-            setImageResource(R.drawable.ic_back)
-            setBackgroundColor(Color.argb(158, 126, 142, 203))
-            val pad = px(0.5f)
-            setPadding(pad, pad, pad, pad)
-            setOnClickListener { onBack() }
-        }
-        addView(back, LayoutParams(px(15f), px(11f)).apply { marginEnd = px(10f) })
+    // The words for the step, level with the back button.
+    private fun heading(words: Int) {
+        val view = text(context.getString(words), 5f).apply { gravity = Gravity.CENTER_VERTICAL }
+        body.addView(view, LayoutParams(MATCH_PARENT, metrics.rowHeight).apply {
+            topMargin = metrics.headroom
+            marginStart = px(7f)
+        })
     }
 
-    // A page of items, with the arrow to the other page on the side that page is.
-    private fun tiles() = LinearLayout(context).apply {
-        val pages = Widget.entries.chunked(TILES)
-        addView(arrow(forward = false, shown = page > 0), LayoutParams(px(10f), MATCH_PARENT))
+    // One page of item tiles.
+    private fun tiles(items: List<Widget>) = LinearLayout(context).apply {
         repeat(TILES) { index ->
-            val item = pages[page].getOrNull(index)
+            val item = items.getOrNull(index)
             val tile = if (item == null) {
                 View(context)
             } else {
@@ -122,39 +150,25 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
                 marginEnd = px(1.5f)
             })
         }
-        addView(arrow(forward = true, shown = page < pages.lastIndex), LayoutParams(px(10f), MATCH_PARENT))
     }
 
-    private fun arrow(forward: Boolean, shown: Boolean) = ImageView(context).apply {
+    private fun arrow(forward: Boolean, action: () -> Unit) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
         rotation = if (forward) -90f else 90f
         val pad = px(2f)
         setPadding(pad, pad, pad, pad)
-        visibility = if (shown) VISIBLE else INVISIBLE
-        setOnClickListener {
-            page += if (forward) 1 else -1
-            show(Step.ITEMS)
-        }
+        setOnClickListener { action() }
     }
 
-    private fun dots() = LinearLayout(context).apply {
-        gravity = Gravity.CENTER
-        repeat(Widget.entries.chunked(TILES).size) { index ->
-            val dot = View(context).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (index == page) Color.WHITE else Color.argb(90, 255, 255, 255))
-                }
-            }
-            addView(dot, LayoutParams(px(1.4f), px(1.4f)).apply {
-                marginStart = px(1f)
-                marginEnd = px(1f)
-            })
+    private fun dot() = View(context).apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
         }
     }
 
     /** Home as it is, drawn small with each area's item named. */
-    private fun preview(width: Int, height: Int) = drawing(home.split, width, height) { slot ->
+    private fun preview() = drawing(home.split) { slot ->
         text(context.getString(home.widgets.getValue(slot).label), 4.2f).apply {
             gravity = Gravity.CENTER
             background = outline()
@@ -163,7 +177,7 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
 
     /** The large picture of Home: tapping an area puts the chosen item there. */
     private fun place() {
-        addView(heading(R.string.customize_area, 4.8f), LayoutParams(MATCH_PARENT, px(13f)))
+        heading(R.string.customize_area)
         val name = context.getString(R.string.customize_chosen, context.getString(chosen.label))
         val banner = text(name, 4.8f).apply {
             setTextColor(Color.rgb(20, 24, 40))
@@ -171,37 +185,41 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(1.5f), 0, px(1.5f), 0)
         }
-        addView(banner, LayoutParams(px(82f), px(8f)).apply { marginStart = px(4f) })
+        // A tab on the frame: its left edge is the frame's, half as wide, with nothing between.
+        val top = LinearLayout(context)
+        top.addView(banner, LayoutParams(0, MATCH_PARENT, 1f))
+        top.addView(View(context), LayoutParams(0, MATCH_PARENT, 1f))
+        body.addView(top, LayoutParams(MATCH_PARENT, px(8f)).apply {
+            marginStart = px(5f)
+            marginEnd = px(2f)
+        })
 
-        val width = metrics.width - px(14f)
-        val height = metrics.height - metrics.barHeight - px(27f)
-        val large = drawing(home.split, width, height) { slot ->
+        // Takes whatever room is left, so cutouts can't push it off the screen.
+        val large = drawing(home.split) { slot ->
             // Null where the change would give the map a quarter; that area is dimmed.
             val result = home.place(chosen, slot)
-            FrameLayout(context).apply {
+            val label = button(context.getString(home.widgets.getValue(slot).label))
+            label.alpha = if (result != null) 1f else 0.3f
+            Area(context, label, px(42f), px(26f)).apply {
                 background = outline()
-                val label = button(context.getString(home.widgets.getValue(slot).label))
-                label.alpha = if (result != null) 1f else 0.3f
-                val w = min(px(42f), (slot.width * width * 0.7f).roundToInt())
-                val h = min(px(26f), (slot.height * height * 0.8f).roundToInt())
-                addView(label, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
                 if (result != null) setOnClickListener { choose(result) }
             }
         }
-        addView(large, LayoutParams(width, height).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = px(2f)
+        body.addView(large, LayoutParams(MATCH_PARENT, 0, 1f).apply {
+            marginStart = px(5f)
+            marginEnd = px(2f)
+            bottomMargin = px(3f)
         })
     }
 
     private fun splits() {
-        addView(heading(R.string.customize_layout_question, 5.4f), LayoutParams(MATCH_PARENT, px(18f)))
+        heading(R.string.customize_layout_question)
         for (row in SPLIT_GRID.chunked(2)) {
             val line = LinearLayout(context).apply { gravity = Gravity.CENTER_HORIZONTAL }
             for (split in row) {
                 val tile = FrameLayout(context).apply {
                     setBackgroundColor(TILE_COLOR)
-                    val picture = drawing(split, px(40f), px(23f)) { View(context).apply { background = outline() } }
+                    val picture = drawing(split) { View(context).apply { background = outline() } }
                     addView(picture, FrameLayout.LayoutParams(px(40f), px(23f), Gravity.CENTER))
                     setOnClickListener { choose(if (split == home.split) home else home.split(split)) }
                 }
@@ -210,18 +228,13 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
                     marginEnd = px(1f)
                 })
             }
-            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
+            body.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
         }
     }
 
     /** A picture of Home split as [split], with [area] drawing each part. */
-    private fun drawing(split: Split, width: Int, height: Int, area: (Slot) -> View) = FrameLayout(context).apply {
-        for (slot in split.slots) {
-            addView(area(slot), FrameLayout.LayoutParams((slot.width * width).roundToInt(), (slot.height * height).roundToInt()).apply {
-                leftMargin = (slot.left * width).roundToInt()
-                topMargin = (slot.top * height).roundToInt()
-            })
-        }
+    private fun drawing(split: Split, area: (Slot) -> View) = SlotsLayout(context, split.slots).apply {
+        for (slot in split.slots) addView(area(slot))
     }
 
     private fun outline() = GradientDrawable().apply {
@@ -245,5 +258,47 @@ class CustomizeHomeView(context: Context, private val onBack: () -> Unit) : Line
 
     private companion object {
         val TILE_COLOR = Color.argb(70, 126, 142, 203)
+    }
+}
+
+/** Lays its children out as the [slots] of Home, the first child in the first and so on. */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+private class SlotsLayout(context: Context, private val slots: List<Slot>) : ViewGroup(context) {
+    private fun across(fraction: Float, size: Int) = (fraction * size).roundToInt()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(width, height)
+        slots.forEachIndexed { index, slot ->
+            getChildAt(index).measure(
+                MeasureSpec.makeMeasureSpec(across(slot.width, width), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(across(slot.height, height), MeasureSpec.EXACTLY),
+            )
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        slots.forEachIndexed { index, slot ->
+            val child = getChildAt(index)
+            val x = across(slot.left, right - left)
+            val y = across(slot.top, bottom - top)
+            child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+        }
+    }
+}
+
+/** An area of the large picture: its button in the middle, shrunk if the area is small. */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+private class Area(context: Context, private val button: View, private val widest: Int, private val tallest: Int) :
+    FrameLayout(context) {
+    init {
+        addView(button, LayoutParams(widest, tallest, Gravity.CENTER))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        button.layoutParams.width = min(widest, (MeasureSpec.getSize(widthMeasureSpec) * 0.7f).roundToInt())
+        button.layoutParams.height = min(tallest, (MeasureSpec.getSize(heightMeasureSpec) * 0.8f).roundToInt())
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }

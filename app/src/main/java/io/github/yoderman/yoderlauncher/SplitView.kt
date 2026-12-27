@@ -57,38 +57,10 @@ class SplitView(
         panel.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(panel, LayoutParams(0, MATCH_PARENT, 1f))
 
-        val edge = LinearLayout(context).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        // A rectangle level with the first row, shown only below the first level.
-        back = FrameLayout(context).apply {
-            val button = ImageView(context).apply {
-                setImageResource(R.drawable.ic_back)
-                setBackgroundColor(Color.argb(158, 126, 142, 203))
-                val pad = (u * 0.5f).roundToInt()
-                setPadding(pad, pad, pad, pad)
-            }
-            addView(button, FrameLayout.LayoutParams(MATCH_PARENT, (u * 10.8f).roundToInt(), Gravity.CENTER).apply {
-                leftMargin = (u * 0.6f).roundToInt()
-                rightMargin = leftMargin
-            })
-            setOnClickListener { onBack() }
-        }
-        edge.addView(back, LayoutParams(MATCH_PARENT, list.rowHeight).apply { topMargin = list.headroom })
+        val edge = EdgeColumn(context, onBack)
+        back = edge.back
         edge.addView(column, LayoutParams(MATCH_PARENT, 0))
-        val edgeWidth = max((u * 17).roundToInt(), metrics.sidePadding)
-        addView(edge, LayoutParams(edgeWidth, MATCH_PARENT))
-        // Only a cutout on the right is in this column's way, and it widens the column rather than
-        // eating into it. (The left one, applied here, left no width to draw the scrollbar in.)
-        edge.setOnApplyWindowInsetsListener { view, insets ->
-            val inset = insets.displayCutout?.safeInsetRight ?: 0
-            view.setPadding(0, 0, inset, 0)
-            if (view.layoutParams.width != edgeWidth + inset) {
-                view.layoutParams = view.layoutParams.apply { width = edgeWidth + inset }
-            }
-            insets
-        }
+        addView(edge, LayoutParams(edge.baseWidth, MATCH_PARENT))
     }
 
     fun select(index: Int) = list.select(index)
@@ -210,6 +182,45 @@ class SplitView(
                 canvas.drawLine(x - half, point + rise, x, point, paint)
                 canvas.drawLine(x, point, x + half, point + rise, paint)
             }
+        }
+    }
+}
+
+/**
+ * The column down the right edge of a page under a title bar, with the back button level with the
+ * first row. Every page puts it here, so the button never moves. Give it [baseWidth] to start with.
+ */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+class EdgeColumn(context: Context, onBack: () -> Unit) : LinearLayout(context) {
+    private val metrics = ScreenMetrics(context)
+    private val u = metrics.u
+    val baseWidth = max((u * 17).roundToInt(), metrics.sidePadding)
+    val back = FrameLayout(context)
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        val button = ImageView(context).apply {
+            setImageResource(R.drawable.ic_back)
+            setBackgroundColor(Color.argb(158, 126, 142, 203))
+            val pad = (u * 0.5f).roundToInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        back.addView(button, FrameLayout.LayoutParams(MATCH_PARENT, (u * 10.8f).roundToInt(), Gravity.CENTER).apply {
+            leftMargin = (u * 0.6f).roundToInt()
+            rightMargin = leftMargin
+        })
+        back.setOnClickListener { onBack() }
+        addView(back, LayoutParams(MATCH_PARENT, metrics.rowHeight).apply { topMargin = metrics.headroom })
+        // Only a cutout on the right is in this column's way, and it widens the column rather than
+        // eating into it. (The left one, applied here, left no width to draw the scrollbar in.)
+        setOnApplyWindowInsetsListener { view, insets ->
+            val inset = insets.displayCutout?.safeInsetRight ?: 0
+            view.setPadding(0, 0, inset, 0)
+            if (view.layoutParams.width != baseWidth + inset) {
+                view.layoutParams = view.layoutParams.apply { width = baseWidth + inset }
+            }
+            insets
         }
     }
 }
