@@ -1,1 +1,1 @@
-Setup > Wi-Fi now works: switch Wi-Fi, pick a network, enter its password and connect. The Permissions page has its back button.
+Menu > Apps now works: add your apps with App Catalog, then tap one to open it.

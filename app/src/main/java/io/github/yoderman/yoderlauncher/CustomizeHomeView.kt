@@ -11,13 +11,11 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val TILES = 4 // Items on show at once; the arrow brings the rest.
-private const val ARROW_WIDTH = 15f // Of each page arrow's touch area, in units.
 
 /** The pages of splits, in the order they are offered, two to a row: even columns, then 70/30 ones. */
 private val SPLIT_PAGES = listOf(
@@ -114,37 +112,8 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
         })
     }
 
-    /** Pages to flick between, with an arrow to the next on the side it is and dots underneath. */
     private fun paged(pages: List<View>, start: Int, height: Int, onPage: (Int) -> Unit) {
-        val dots = pages.indices.map { dot() }
-        lateinit var pager: Pager
-        var page = start
-        val previous = arrow(forward = false) { pager.turnTo(page - 1) }
-        val next = arrow(forward = true) { pager.turnTo(page + 1) }
-        fun mark() {
-            previous.visibility = if (page > 0) VISIBLE else INVISIBLE
-            next.visibility = if (page < pages.lastIndex) VISIBLE else INVISIBLE
-            dots.forEachIndexed { index, dot -> dot.alpha = if (index == page) 1f else 0.35f }
-        }
-        pager = Pager(context, pages, start) {
-            page = it
-            onPage(it)
-            mark()
-        }
-        mark()
-        val row = LinearLayout(context)
-        row.addView(previous, LayoutParams(px(ARROW_WIDTH), MATCH_PARENT))
-        row.addView(pager, LayoutParams(0, MATCH_PARENT, 1f))
-        row.addView(next, LayoutParams(px(ARROW_WIDTH), MATCH_PARENT))
-        body.addView(row, LayoutParams(MATCH_PARENT, height))
-        val line = LinearLayout(context).apply { gravity = Gravity.CENTER }
-        for (dot in dots) {
-            line.addView(dot, LayoutParams(px(1.4f), px(1.4f)).apply {
-                marginStart = px(1f)
-                marginEnd = px(1f)
-            })
-        }
-        body.addView(line, LayoutParams(MATCH_PARENT, px(8f)))
+        body.addView(PagedView(context, pages, start, height, onPage), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     // One page of item tiles.
@@ -163,21 +132,6 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
                 marginStart = px(1.5f)
                 marginEnd = px(1.5f)
             })
-        }
-    }
-
-    private fun arrow(forward: Boolean, action: () -> Unit) = ImageView(context).apply {
-        setImageResource(R.drawable.ic_down)
-        rotation = if (forward) -90f else 90f
-        val side = px((ARROW_WIDTH - 6f) / 2) // Leaves a chevron six units wide.
-        setPadding(side, px(2f), side, px(2f))
-        setOnClickListener { action() }
-    }
-
-    private fun dot() = View(context).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.WHITE)
         }
     }
 

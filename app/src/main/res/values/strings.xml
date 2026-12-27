@@ -19,6 +19,9 @@
     <string name="menu_apps">Apps</string>
     <string name="menu_info">Info</string>
     <string name="menu_setup">Setup</string>
+    <string name="apps_all">All apps</string>
+    <string name="app_catalog">App Catalog</string>
+    <string name="app_failed">Couldn\'t open that app.</string>
     <string name="menu_display">Display</string>
     <string name="widget_audio_idle">Nothing playing</string>
     <string name="widget_weather">Weather</string>
