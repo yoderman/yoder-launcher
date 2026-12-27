@@ -390,7 +390,7 @@ class MapActivity : Activity() {
      */
     private fun openPlaying() {
         val player = NowPlaying.track?.packageName
-        if (if (player == null) Projection.connected else Projection.isPlayer(player)) return Projection.show(this)
+        if (if (player == null) Projection.connected else Projection.isPlayer(player)) return Projection.open(this)
         when {
             player == null -> audio.openSources()
             Radio.isPlayer(player) -> audio.openRadio()

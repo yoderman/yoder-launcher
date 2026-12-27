@@ -70,6 +70,7 @@ object Projection {
     fun stop() {
         listening?.let { (app, states) -> app.unregisterReceiver(states) }
         listening = null
+        connected = false // Not known while not listening; [start] asks again.
     }
 
     /** USB vendor numbers of the makers of Android phones. */
@@ -99,12 +100,12 @@ object Projection {
         .firstOrNull()?.activityInfo?.let { ComponentName(it.packageName, it.name) }
 
     /**
-     * True when Open Headunit is installed and something that looks like an Android phone is plugged
-     * in. Whether the phone will actually connect can't be told beforehand.
+     * True when Open Headunit is installed and either has a phone connected or something that looks
+     * like an Android phone is plugged in. Whether that one will connect can't be told beforehand.
      */
     fun available(context: Context): Boolean {
         val usb = context.getSystemService(UsbManager::class.java) ?: return false
-        return usb.deviceList.values.any(::isPhone) && receiver(context) != null
+        return (connected || usb.deviceList.values.any(::isPhone)) && receiver(context) != null
     }
 
     private fun isPhone(device: UsbDevice) = device.vendorId in PHONE_MAKERS &&
@@ -113,11 +114,17 @@ object Projection {
             device.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE
         }
 
-    /** Has Open Headunit connect to the phone on the cable; it brings the projection up itself. */
-    fun launch(context: Context) = send(context, CONNECT)
-
-    /** Brings a projection that is already running to the front. */
-    fun show(context: Context) = send(context, RAISE)
+    /**
+     * Brings Android Auto up. With a phone connected that is one request. Otherwise Open Headunit is
+     * opened first, so that something shows while it connects and so that it may put the projection
+     * on screen when it has.
+     */
+    fun open(context: Context) {
+        if (connected) return send(context, RAISE)
+        val app = receiver(context)?.packageName ?: return
+        context.packageManager.getLaunchIntentForPackage(app)?.let(context::startActivity)
+        send(context, CONNECT)
+    }
 
     private fun send(context: Context, action: String) {
         val receiver = receiver(context) ?: return
