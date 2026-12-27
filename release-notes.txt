@@ -1,1 +1,1 @@
-Tapping the Home audio card opens what is playing: a new Now Playing screen, the radio presets, or Android Auto; with nothing playing, the source page.
+Android Auto: the audio card now shows it instead of Bluetooth, and the card and the Android Auto source open it the same way every time.

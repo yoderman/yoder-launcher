@@ -43,6 +43,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val edge = EdgeColumn(context) { if (!stepBack()) leave() }
     private var screen = Screen.SOURCE
     private var returnTo: Screen? = null // From the sources.
+    private var shownConnected = false // As the sources were last drawn.
     private var am = false
     private var presetPage = 0
     private var update: () -> Unit = {} // Brings the screen on show up to date with the radio.
@@ -54,6 +55,8 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
 
     private val playingChanged: () -> Unit = {
         if (screen == Screen.NOW_PLAYING) update()
+        // A phone connecting or leaving changes whether Android Auto is among the sources.
+        if (screen == Screen.SOURCE && Projection.connected != shownConnected) show(Screen.SOURCE)
     }
 
     // A phone was plugged in or pulled out.
@@ -192,6 +195,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     // The sources.
 
     private fun showSources() {
+        shownConnected = Projection.connected
         val chosen = preferences.getString(SOURCE, null)
         val tiles = mutableListOf(
             sourceTile(R.drawable.ic_radio, R.string.source_am, chosen == "am") { chooseRadio(true) },
@@ -200,7 +204,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             sourceTile(R.drawable.ic_usb, R.string.source_usb, false, null),
         )
         if (Projection.available(context)) {
-            tiles += sourceTile(R.drawable.ic_phone, R.string.source_android_auto, false) { Projection.launch(context) }
+            tiles += sourceTile(R.drawable.ic_phone, R.string.source_android_auto, false) { Projection.open(context) }
         }
         val pages = tiles.chunked(TILES_PER_PAGE).map { tileGrid(context, u, it) }
         val column = LinearLayout(context).apply { orientation = VERTICAL }
