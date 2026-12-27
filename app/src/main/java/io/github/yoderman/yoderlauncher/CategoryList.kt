@@ -39,7 +39,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     private val down = arrow(up = false)
 
     init {
-        setBackgroundColor(BACKGROUND)
+        setBackgroundColor(Theme.current.list)
         isClickable = true
         setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
@@ -58,7 +58,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     fun select(index: Int) {
         strip.getChildAt(selected).setBackgroundColor(Color.TRANSPARENT)
         selected = index
-        strip.getChildAt(selected).setBackgroundColor(SELECTED)
+        strip.getChildAt(selected).setBackgroundColor(Theme.current.selected)
         onSelect(index)
     }
 
@@ -96,7 +96,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         val category = categories[index]
         gravity = Gravity.CENTER_VERTICAL
         setPadding((u * 3).roundToInt(), 0, (u * 2).roundToInt(), 0)
-        if (index == selected) setBackgroundColor(SELECTED)
+        if (index == selected) setBackgroundColor(Theme.current.selected)
         val size = (u * 6).roundToInt()
         addView(ImageView(context).apply {
             setImageResource(category.icon)
@@ -105,7 +105,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         addView(AppText(context).apply {
             setText(category.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
-            setTextColor(Color.rgb(243, 242, 255))
+            setTextColor(Theme.current.ink)
             setSingleLine()
             setPadding((u * 2.4f).roundToInt(), 0, 0, 0)
         })
@@ -114,7 +114,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
 
     private fun arrow(up: Boolean) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
-        setBackgroundColor(BACKGROUND) // Hides the rows passing underneath.
+        setBackgroundColor(Theme.current.list) // Hides the rows passing underneath.
         if (up) rotation = 180f
         val pad = (u * 3.8f).roundToInt()
         setPadding(0, pad, 0, pad)
@@ -142,7 +142,5 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
 
     private companion object {
         const val SLIDE_MILLIS = 260L
-        val BACKGROUND = Color.rgb(53, 52, 63)
-        val SELECTED = Color.rgb(99, 96, 122)
     }
 }

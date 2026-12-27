@@ -20,9 +20,9 @@ import kotlin.math.roundToInt
 
 // The Wi-Fi pages that take the whole width: the network list, the keyboard and the connecting screen.
 
-private val INK = Color.rgb(243, 242, 255)
-private val ACCENT = Color.rgb(170, 184, 240)
-private val LINE = Color.argb(87, 160, 168, 215)
+private val INK get() = Theme.current.ink
+private val ACCENT get() = Theme.current.lit
+private val LINE get() = Theme.current.rule
 
 private fun Context.label(text: String, size: Float, u: Float) = AppText(this).apply {
     this.text = text
@@ -36,7 +36,7 @@ private fun face(fill: Int, edge: Int = 66) = GradientDrawable().apply {
 }
 
 private val PLAIN = Color.argb(28, 255, 255, 255)
-private val PRIMARY = Color.argb(158, 126, 142, 203)
+private val PRIMARY get() = Theme.current.accent(158)
 
 /**
  * The networks in range, four rows to a screen, with a scrollbar under the back button and two
@@ -283,7 +283,7 @@ class Keyboard(
             cursor == typed.length -> shown
             else -> shown.substring(0, cursor) + "|" + shown.substring(cursor)
         }
-        entry.setTextColor(if (typed.isEmpty()) Color.rgb(196, 200, 228) else INK)
+        entry.setTextColor(if (typed.isEmpty()) Theme.current.hint else INK)
         eraseKey.alpha = if (cursor > 0) 1f else DIM
         leftKey.alpha = if (cursor > 0) 1f else DIM
         rightKey.alpha = if (cursor < typed.length) 1f else DIM
@@ -345,7 +345,7 @@ class Connecting(context: Context, name: String, onCancel: () -> Unit) : FrameLa
         dots.invalidate()
         addView(context.label(context.getString(R.string.wifi_success), 5.3f, u).apply {
             gravity = Gravity.CENTER
-            background = face(Color.argb(240, 5, 7, 14), 102)
+            background = face(faded(Theme.current.popup, 240), 102)
             isClickable = true
         }, LayoutParams(MATCH_PARENT, px(16.6f), Gravity.TOP).apply { topMargin = px(25f) })
     }

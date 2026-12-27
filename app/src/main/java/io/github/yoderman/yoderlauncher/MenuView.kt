@@ -89,7 +89,7 @@ class MenuView(
         addView(AppText(context).apply {
             setText(item.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
-            setTextColor(INK)
+            setTextColor(Theme.current.ink)
             includeFontPadding = false
             gravity = Gravity.CENTER_HORIZONTAL // The label is as wide as the tile.
         })
@@ -113,7 +113,7 @@ class MenuView(
         setPadding((mu * 4.4f).roundToInt(), (mu * 1.8f).roundToInt(), (mu * 4.4f).roundToInt(), (mu * 1.8f).roundToInt())
         background = GradientDrawable().apply {
             cornerRadius = mu * 10
-            setColor(Color.argb(219, 96, 104, 126))
+            setColor(faded(Theme.current.pill, 219))
         }
         foreground = pressed(Color.argb(90, 200, 208, 232), mu * 10)
         isClickable = true
@@ -131,6 +131,5 @@ class MenuView(
     private companion object {
         const val COLUMNS = 4
         const val ROWS = 2
-        val INK = Color.rgb(243, 242, 255)
     }
 }

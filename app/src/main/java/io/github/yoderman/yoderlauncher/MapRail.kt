@@ -30,7 +30,7 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setBackgroundColor(Color.argb(184, 104, 112, 134))
+        recolour()
         isClickable = true // Touches on the strip must not move the map.
 
         val face = circle().apply {
@@ -58,6 +58,8 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
         rule()
         zoomButton(R.drawable.ic_minus) { onZoom(-1.0) }
     }
+
+    fun recolour() = setBackgroundColor(faded(Theme.current.glass, 184))
 
     /** Shows [text] or else [image] in the view button, and [direction] under it. */
     fun show(text: String?, image: Int, direction: String) {

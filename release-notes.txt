@@ -1,1 +1,1 @@
-Menu > Apps now works: add your apps with App Catalog, then tap one to open it.
+New: color themes. Setup > General > Theme Setting has Blue, Amber, Green, Red and Monochrome.

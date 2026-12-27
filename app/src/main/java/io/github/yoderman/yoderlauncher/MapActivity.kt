@@ -120,6 +120,7 @@ class MapActivity : Activity() {
         val preferences = getPreferences(MODE_PRIVATE)
         mode = ViewMode.entries.firstOrNull { it.name == preferences.getString(PREF_MODE, null) } ?: ViewMode.FOLLOW_2D
         metrics = ScreenMetrics(this)
+        Theme.load(this)
         carIcon = CarIcon(metrics.u)
         rail = MapRail(this, ::onViewButton, ::zoom)
         updateRail()
@@ -158,12 +159,11 @@ class MapActivity : Activity() {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         mapControls = overlay
-        menu = MenuView(this, R.string.menu_title, menuItems(), R.string.map_credit) { showPage(Page.HOME) }
-            .apply { visibility = View.GONE }
-        homeBar = TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+        menu = newMenu()
+        homeBar = newHomeBar()
         statusCluster = StatusCluster(this)
-        setup = SetupView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
-        apps = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+        setup = newSetup()
+        apps = newApps()
         homeLayout = HomeLayout.load(this)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
@@ -237,18 +237,49 @@ class MapActivity : Activity() {
         },
     )
 
+    private fun newMenu() = MenuView(this, R.string.menu_title, menuItems(), R.string.map_credit) { showPage(Page.HOME) }
+        .apply { visibility = View.GONE }
+
+    private fun newHomeBar(): View =
+        TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+
+    private fun newSetup(): SetupView =
+        SetupView(this, { showPage(Page.MENU) }, ::retheme).apply { visibility = View.GONE }
+
+    private fun newApps() = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+
+    /** Builds every view that has the theme's colours again. Only Setup, where it is chosen, is showing. */
+    private fun retheme() {
+        val oldSetup = setup
+        setup = newSetup()
+        replace(oldSetup, setup)
+        setup.takeOver(oldSetup)
+        menu = newMenu().also { replace(menu, it) }
+        homeBar = newHomeBar().also { replace(homeBar, it) }
+        apps = newApps().also { replace(apps, it) }
+        home = HomeView(this, homeLayout).apply { visibility = View.GONE }.also { replace(home, it) }
+        rail.recolour()
+        credits = listOf(credits.first(), menu.footerText)
+        if (creditGone) menu.footerText.visibility = View.GONE
+        showPage(page)
+    }
+
+    /** Puts [next] where [old] is. */
+    private fun replace(old: View, next: View) {
+        val parent = old.parent as ViewGroup
+        val at = parent.indexOfChild(old)
+        val params = old.layoutParams
+        parent.removeView(old)
+        parent.addView(next, at, params)
+        next.requestApplyInsets()
+    }
+
     /** Builds Home again if Setup has changed it. */
     private fun refreshHome() {
         val chosen = HomeLayout.load(this)
         if (chosen == homeLayout) return
         homeLayout = chosen
-        val parent = home.parent as ViewGroup
-        val at = parent.indexOfChild(home)
-        val params = home.layoutParams
-        parent.removeView(home)
-        home = HomeView(this, chosen)
-        parent.addView(home, at, params)
-        home.requestApplyInsets()
+        home = HomeView(this, chosen).also { replace(home, it) }
     }
 
     private fun showPage(next: Page) {

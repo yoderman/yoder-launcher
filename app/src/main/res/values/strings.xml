@@ -105,6 +105,7 @@
     <string name="value_amber">Amber</string>
     <string name="value_red">Red</string>
     <string name="value_green">Green</string>
+    <string name="value_monochrome">Monochrome</string>
     <string name="value_kml">km/L</string>
     <string name="value_l100">L/100km</string>
     <string name="value_mpg_us">MPG (US)</string>
