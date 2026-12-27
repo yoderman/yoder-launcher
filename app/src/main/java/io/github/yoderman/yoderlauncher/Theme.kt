@@ -270,22 +270,31 @@ fun halfway(a: Int, b: Int) =
 /** [color] at the given opacity. */
 fun faded(color: Int, alpha: Int) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
-/** A theme's picture: three lines on its ground, the last one short. */
-class SwatchDrawable(private val theme: Theme) : Drawable() {
+/** A theme's picture, by day or by night: three lines on its ground, the last one short. */
+class SwatchDrawable(private val theme: Theme, private val day: Boolean = Theme.dayMode) : Drawable() {
     private val paint = Paint()
+    private val ground = if (day) theme.day.panelTop else theme.swatch
+    private val lines =
+        if (day) intArrayOf(theme.day.selected, theme.day.accent, theme.day.lit) else theme.swatchLines
 
     override fun draw(canvas: Canvas) {
         val left = bounds.left.toFloat()
         val top = bounds.top.toFloat()
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
-        paint.color = theme.swatch
+        paint.color = ground
         canvas.drawRect(bounds, paint)
-        theme.swatchLines.forEachIndexed { index, color ->
+        lines.forEachIndexed { index, color ->
             paint.color = color
             val y = top + h * (0.16f + 0.27f * index)
-            val right = left + w * if (index == theme.swatchLines.lastIndex) 0.66f else 0.93f
+            val right = left + w * if (index == lines.lastIndex) 0.66f else 0.93f
             canvas.drawRect(left + w * 0.07f, y, right, y + h * 0.15f, paint)
+        }
+        if (day) { // A pale picture needs an edge to stand out from a pale page.
+            paint.color = theme.day.border
+            paint.style = Paint.Style.STROKE
+            canvas.drawRect(left + 0.5f, top + 0.5f, left + w - 0.5f, top + h - 0.5f, paint)
+            paint.style = Paint.Style.FILL
         }
     }
 
