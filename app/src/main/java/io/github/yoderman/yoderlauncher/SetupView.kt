@@ -199,6 +199,11 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         if (installing.visibility != VISIBLE) split.reset()
     }
 
+    fun openPermissions() {
+        reset()
+        if (installing.visibility != VISIBLE) open(Step.PERMISSIONS)
+    }
+
     fun back() {
         when {
             installing.visibility == VISIBLE -> leave()

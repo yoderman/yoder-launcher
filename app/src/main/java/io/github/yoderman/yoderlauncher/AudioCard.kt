@@ -19,10 +19,10 @@ import kotlin.math.roundToInt
 /**
  * The Home audio widget, laid out after Toyota's: the source, the song, a position line and three
  * buttons between short ticks. A card the height of the screen adds the cover art and the album.
- * Only the buttons answer a touch.
+ * Only the buttons answer a touch. Without notification access, the one button calls [allow].
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class AudioCard(context: Context, private val u: Float) : View(context) {
+class AudioCard(context: Context, private val u: Float, private val allow: () -> Unit) : View(context) {
     private val theme = palette
     private val regular = resources.getFont(R.font.yoder_sans_regular)
     private val narrowFont = resources.getFont(R.font.yoder_sans_narrow_regular)
@@ -35,7 +35,7 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
     private val play = image(R.drawable.ic_play)
     private val pause = image(R.drawable.ic_pause)
     private val next = image(R.drawable.ic_next)
-    private val buttons = List(3) { RectF() } // Back, play or pause, on. Empty while not drawn.
+    private val buttons = List(4) { RectF() } // Back, play or pause, on, allow access. Empty while not drawn.
     private var held = -1
     private val changed: () -> Unit = { invalidate() }
 
@@ -58,18 +58,17 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
         val h = height.toFloat()
         val narrow = w < u * 70
         val tall = h > u * 60
-        val wide = tall && w > u * 100
         val track = NowPlaying.track
         buttons.forEach { it.setEmpty() }
 
         // Sizes are in [u], of which the screen is 100 tall.
         draw(canvas, note, w - u * 5.7f, u * 2f, u * 4f)
         if (!NowPlaying.hasAccess) {
-            message(canvas, R.string.audio_no_access, R.string.audio_no_access_hint)
+            noAccess(canvas)
             return
         }
         if (track == null) {
-            message(canvas, R.string.widget_audio_idle, null)
+            audioOff(canvas)
             return
         }
 
@@ -77,7 +76,7 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
         val edge = u * if (narrow) 2.7f else 7.7f
         // The source: the app's picture and name.
         var x = edge
-        val top = u * 2.3f
+        val top = u * 2.6f
         track.icon?.let {
             val side = size * 0.9f
             it.setBounds(x.roundToInt(), (top + size * 0.2f).roundToInt(), (x + side).roundToInt(), (top + size * 0.2f + side).roundToInt())
@@ -86,24 +85,18 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
         }
         line(canvas, track.app, x, top, w - x - u * 7f, size)
 
-        val art = if (tall) u * if (narrow) 30f else if (wide) 43f else 32f else 0f
-        if (wide) {
-            cover(canvas, track, w - art - u * 7f, u * 11.5f, art)
-            val room = w - art - u * 14f
-            row(canvas, person, track.artist, u * 5f, u * 21.5f, room, u * 6.3f)
-            row(canvas, note, track.title, u * 5f, u * 32.5f, room, u * 6.3f)
-            row(canvas, disc, track.album, u * 5f, u * 43.5f, room, u * 6.3f)
-        } else {
-            val left = u * if (narrow) 2.3f else 5f
-            val room = w - left - u * 2f
-            var y = u * 11f
-            if (tall) {
-                cover(canvas, track, (w - art) / 2, y, art)
-                y += art + u * 2.5f
-            }
-            row(canvas, person, track.artist, left, y, room, size)
-            row(canvas, note, track.title, left, y + u * if (tall) 7f else 7.3f, room, size)
-            if (tall) row(canvas, disc, track.album, left, y + u * 14f, room, size)
+        // The source and the song's lines are all the same distance apart.
+        val left = u * if (narrow) 2.3f else 5f
+        val room = w - left - u * 2f
+        val pitch = u * 7.8f
+        row(canvas, person, track.artist, left, top + pitch, room, size)
+        row(canvas, note, track.title, left, top + pitch * 2, room, size)
+        if (tall) {
+            row(canvas, disc, track.album, left, top + pitch * 3, room, size)
+            // The cover takes what is left above the position line.
+            val above = top + pitch * 4 + u
+            val art = min(h - u * 17f - above, w - left * 2)
+            cover(canvas, track, (w - art) / 2, above, art)
         }
 
         position(canvas, edge, h - u * if (tall) 14f else 13f, w - edge * 2, track.progress())
@@ -111,29 +104,49 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
         if (track.playing) postInvalidateDelayed(TICK_MILLIS)
     }
 
-    /** Words in the middle of the card, and perhaps smaller ones under them. */
-    private fun message(canvas: Canvas, words: Int, under: Int?) {
-        val narrow = width < u * 70
-        val first = block(words, u * if (narrow) 4.8f else 5.5f, theme.ink)
-        val second = under?.let { block(it, u * 4.5f, theme.hint) }
+    /** Words in the middle of the card. */
+    private fun audioOff(canvas: Canvas) {
+        val size = u * if (width < u * 70) 4.8f else 5.5f
+        val words = block(R.string.widget_audio_idle, size, width - u * 4f, Layout.Alignment.ALIGN_CENTER)
         canvas.save()
-        canvas.translate(u * 2f, (height - first.height - (second?.height ?: 0)) / 2f)
-        first.draw(canvas)
-        canvas.translate(0f, first.height.toFloat())
-        second?.draw(canvas)
+        canvas.translate(u * 2f, (height - words.height) / 2f)
+        words.draw(canvas)
         canvas.restore()
     }
 
-    private fun block(words: Int, size: Float, colour: Int): StaticLayout {
+    /** What is missing, and a button at the bottom to put it right. */
+    private fun noAccess(canvas: Canvas) {
+        line(canvas, context.getString(R.string.menu_audio), u * 2.7f, u * 2f, width - u * 10f, u * 4.5f)
+        val words = block(R.string.audio_no_access, u * 4.5f, width - u * 6f, Layout.Alignment.ALIGN_NORMAL)
+        canvas.save()
+        canvas.translate(u * 3f, u * 9.7f)
+        words.draw(canvas)
+        canvas.restore()
+
+        val button = buttons[ALLOW]
+        button.set(u * 3f, height - u * 14f, width - u * 3f, height - u * 3.7f)
+        paint.color = theme.primary
+        canvas.drawRect(button, paint)
+        if (held == ALLOW) {
+            paint.color = theme.veil(40)
+            canvas.drawRect(button, paint)
+        }
+        val label = block(R.string.audio_allow, u * 4.8f, button.width(), Layout.Alignment.ALIGN_CENTER)
+        canvas.save()
+        canvas.translate(button.left, button.centerY() - label.height / 2f)
+        label.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun block(words: Int, size: Float, room: Float, alignment: Layout.Alignment): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = regular
             textSize = size
-            color = colour
+            color = theme.ink
         }
         val string = context.getString(words)
-        val room = (width - u * 4f).toInt().coerceAtLeast(1)
-        return StaticLayout.Builder.obtain(string, 0, string.length, paint, room)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+        return StaticLayout.Builder.obtain(string, 0, string.length, paint, room.toInt().coerceAtLeast(1))
+            .setAlignment(alignment)
             .build()
     }
 
@@ -230,7 +243,8 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
                     when (held) {
                         0 -> NowPlaying.skipBack()
                         1 -> NowPlaying.playOrPause()
-                        else -> NowPlaying.skipOn()
+                        2 -> NowPlaying.skipOn()
+                        ALLOW -> allow()
                     }
                 }
                 held = -1
@@ -244,5 +258,6 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
 
     private companion object {
         const val TICK_MILLIS = 500L
+        const val ALLOW = 3
     }
 }
