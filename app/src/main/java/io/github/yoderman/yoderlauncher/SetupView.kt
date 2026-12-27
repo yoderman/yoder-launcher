@@ -218,6 +218,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS,
+            canGoBack = next != Step.ROOT,
         )
     }
 

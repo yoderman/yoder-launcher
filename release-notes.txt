@@ -1,1 +1,1 @@
-Setup > General > Permissions shows what Android allows, and Yoder Launcher can now be your home app. Updated Yoder Sans font.
+The Permissions page has its back button.
