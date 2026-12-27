@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -114,30 +115,53 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
 
     init {
         val areaHeight = metrics.height - metrics.barHeight
-        val margin = (u * 1.5f).roundToInt()
-        for ((slot, widget) in layout.widgets) {
-            if (widget == Widget.NAVIGATION) continue
+        // Each half has the same gap all round its cards, so two halves of cards are two gaps apart,
+        // with a line down the centre. Stacked cards share one gap. The map takes its half whole.
+        val gap = (u * 1.5f).roundToInt()
+        val half = gap / 2
+        val cards = layout.widgets.filterValues { it != Widget.NAVIGATION }
+        for ((slot, widget) in cards) {
+            // Edges are rounded as positions, so neighbours never overlap into a darker line.
+            val x = (slot.left * metrics.width).roundToInt()
+            val y = (slot.top * areaHeight).roundToInt()
+            val right = ((slot.left + slot.width) * metrics.width).roundToInt()
+            val bottom = ((slot.top + slot.height) * areaHeight).roundToInt()
+
+            val atLeft = slot.left == 0f
+            val atRight = slot.left + slot.width == 1f
+            val above = if (slot.top == 0f) gap else gap - half
+            val below = if (slot.top + slot.height == 1f) gap else half
+
             // A darker backing, so the map behind the cards' half doesn't compete with them.
             val cell = FrameLayout(context).apply {
                 setBackgroundColor(Color.argb(150, 4, 8, 13))
                 isClickable = true
-                setPadding(margin, margin, margin, margin)
+                setPadding(gap, above, gap, below)
                 addView(card(widget), LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
-            addView(cell, LayoutParams((slot.width * metrics.width).roundToInt(), (slot.height * areaHeight).roundToInt()).apply {
-                leftMargin = (slot.left * metrics.width).roundToInt()
-                topMargin = (slot.top * areaHeight).roundToInt()
+            addView(cell, LayoutParams(right - x, bottom - y).apply {
+                leftMargin = x
+                topMargin = y
             })
             // Keeps a card at the screen's edge out from under a camera cutout.
-            val atLeft = slot.left == 0f
-            val atRight = slot.left + slot.width == 1f
             cell.setOnApplyWindowInsetsListener { view, insets ->
-                val left = if (atLeft) insets.displayCutout?.safeInsetLeft ?: 0 else 0
-                val right = if (atRight) insets.displayCutout?.safeInsetRight ?: 0 else 0
-                view.setPadding(margin + left, margin, margin + right, margin)
+                val cutLeft = if (atLeft) insets.displayCutout?.safeInsetLeft ?: 0 else 0
+                val cutRight = if (atRight) insets.displayCutout?.safeInsetRight ?: 0 else 0
+                view.setPadding(gap + cutLeft, above, gap + cutRight, below)
                 insets
             }
         }
+        // The centre line. Beside the map it sits wholly on the cards' side, where the map's button
+        // strip, which is drawn over Home, can't cover it.
+        val line = View(context).apply { setBackgroundColor(Color.argb(97, 255, 255, 255)) }
+        val thick = (u * 0.25f).roundToInt().coerceAtLeast(1)
+        val centre = (metrics.width * 0.5f).roundToInt()
+        val start = when (layout.navigation) {
+            Slot.RIGHT_HALF -> centre - thick
+            Slot.LEFT_HALF -> centre
+            else -> centre - thick / 2
+        }
+        addView(line, LayoutParams(thick, areaHeight).apply { leftMargin = start })
     }
 
     private fun card(widget: Widget) = LinearLayout(context).apply {
@@ -190,7 +214,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
         layoutParams = LinearLayout.LayoutParams((u * size).roundToInt(), (u * size).roundToInt())
     }
 
-    private fun centred(view: android.view.View) = FrameLayout(context).apply {
+    private fun centred(view: View) = FrameLayout(context).apply {
         addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 

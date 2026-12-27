@@ -1,1 +1,1 @@
-Customize Home Screen: the large layout picker fits the screen, the item's name sits on its frame, you can flick between pages of items, and the back button stays put.
+Home: each half now has the same gap all round its widgets, with a line down the centre.
