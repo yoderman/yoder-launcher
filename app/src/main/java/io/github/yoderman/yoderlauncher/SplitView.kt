@@ -52,6 +52,7 @@ class SplitView(
 
         scroll.isFillViewport = true // Lets a short page pin its buttons to the bottom.
         scroll.isVerticalScrollBarEnabled = false
+        scroll.overScrollMode = OVER_SCROLL_NEVER // No stretch or glow at the ends.
         panel.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(panel, LayoutParams(0, MATCH_PARENT, 1f))
 

@@ -1,1 +1,6 @@
-New: color themes. Setup > General > Theme Setting has Blue, Amber, Green, Red and Monochrome.
+Fixes from the first head unit test:
+- A USB update that is no longer there is forgotten, so you can check again. Going back to the top of Setup also checks fresh.
+- If a map update fails, the reason now stays on screen.
+- Home, pressed on the Home screen, opens the Menu.
+- Refresh button on the Wi-Fi list.
+- No more stretch or glow at the end of scrolling.

@@ -53,6 +53,7 @@ class NetworkList(
     private val onPick: (Network) -> Unit,
     onAdd: () -> Unit,
     onDetails: () -> Unit,
+    onRefresh: () -> Unit,
 ) : LinearLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
@@ -70,11 +71,15 @@ class NetworkList(
             list.addView(rule())
         }
         scroll.isVerticalScrollBarEnabled = false
+        scroll.overScrollMode = OVER_SCROLL_NEVER
         scroll.addView(list)
         scroll.post { scroll.scrollTo(0, scrolledTo) }
 
         val buttons = LinearLayout(context).apply {
             addView(button(R.string.wifi_add, false, onAdd), LayoutParams(0, px(9.6f), 1f))
+            addView(button(R.string.wifi_refresh, false, onRefresh), LayoutParams(0, px(9.6f), 1f).apply {
+                marginStart = px(1.3f)
+            })
             addView(button(R.string.wifi_details, choosing, onDetails), LayoutParams(0, px(9.6f), 1f).apply {
                 marginStart = px(1.3f)
             })
