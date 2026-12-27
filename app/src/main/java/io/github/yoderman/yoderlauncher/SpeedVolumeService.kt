@@ -105,15 +105,16 @@ class SpeedVolumeService : Service() {
     }
 
     private fun notification(): Notification {
+        val name = General.localized(this).getString(R.string.sound_levelizer)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(PREFS, getString(R.string.sound_levelizer), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(PREFS, name, NotificationManager.IMPORTANCE_LOW),
         )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MapActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, PREFS)
             .setSmallIcon(R.drawable.ic_sound)
-            .setContentTitle(getString(R.string.sound_levelizer))
+            .setContentTitle(name)
             .setContentIntent(open)
             .build()
     }

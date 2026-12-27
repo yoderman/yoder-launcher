@@ -1,1 +1,1 @@
-Speed volume: Audio > Sound > Automatic Sound Levelizer (High, Mid, Low or Off) turns the volume up as you drive faster, using GPS speed. It starts Off.
+Setup: Clock page, French and Spanish, Beep (off to begin with), a working Animation switch and keyboard layouts. General choices are now remembered.

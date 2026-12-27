@@ -91,7 +91,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         down.visibility = if (first + capacity(first) < categories.size) VISIBLE else GONE
         val y = (((if (first > 0) 1 else 0) - first) * rowHeight).toFloat()
         strip.animate().cancel()
-        if (animate) strip.animate().translationY(y).setDuration(SLIDE_MILLIS) else strip.translationY = y
+        if (animate && General.animation(context)) strip.animate().translationY(y).setDuration(SLIDE_MILLIS) else strip.translationY = y
     }
 
     private fun row(index: Int) = LinearLayout(context).apply {

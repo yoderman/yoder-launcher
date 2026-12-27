@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.wifi.SupplicantState
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -25,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextClock
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -45,6 +47,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         DETAIL(R.string.update_detail),
         TERMS(R.string.update_terms),
         ABOUT(R.string.row_software_info),
+        CLOCK(R.string.row_clock),
         LICENSE(R.string.about_license),
         NOTICES(R.string.about_notices),
         CUSTOMIZE(R.string.row_customize_home),
@@ -62,12 +65,18 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     private val bar = TitleBar(context, R.string.menu_setup) { leave() }
     private sealed class Row(val label: Int) {
         class Page(label: Int, val step: Step = Step.EMPTY) : Row(label)
-        class Pick(label: Int, val values: List<Int>, var chosen: Int = 0, val chose: ((Int) -> Unit)? = null) : Row(label)
+        class Pick(
+            label: Int,
+            val values: List<Int>,
+            var chosen: Int = 0,
+            val save: (Int) -> Unit = {},
+            val chose: ((Int) -> Unit)? = null,
+        ) : Row(label)
         class Themes(label: Int) : Row(label) // Opens the theme's own panel.
 
         /** A list of themes, pictured by [day] or night: [chosen] is null when there isn't one answer. */
         class Colour(label: Int, val chosen: Theme?, val day: Boolean, val choose: (Theme) -> Unit) : Row(label)
-        class Toggle(label: Int, var on: Boolean) : Row(label)
+        class Toggle(label: Int, var on: Boolean, val save: (Boolean) -> Unit = {}) : Row(label)
         class Permission(val grant: Grant) : Row(grant.label)
         class Switch(label: Int, val on: Boolean, val enabled: Boolean = true, val flip: () -> Unit) : Row(label)
         class Fact(label: Int, val value: String) : Row(label)
@@ -83,22 +92,35 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         Section(
             Category(R.string.setup_general, R.drawable.ic_gear),
             listOf(
-                Row.Page(R.string.row_clock),
+                Row.Page(R.string.row_clock, Step.CLOCK),
                 Row.Pick(
                     R.string.row_language,
                     listOf(R.string.value_english, R.string.value_french, R.string.value_spanish),
+                    chosen = General.language(context),
+                    chose = ::setLanguage,
                 ),
                 Row.Page(R.string.row_customize_home, Step.CUSTOMIZE),
                 Row.Themes(R.string.row_theme),
                 Row.Pick(
                     R.string.row_units,
                     listOf(R.string.value_kml, R.string.value_l100, R.string.value_mpg_us, R.string.value_mpg_imperial),
-                    chosen = 2,
+                    chosen = General.units(context),
+                    save = { General.setUnits(context, it) },
                 ),
-                Row.Pick(R.string.row_temperature, listOf(R.string.value_celsius, R.string.value_fahrenheit)),
-                Row.Toggle(R.string.row_beep, on = true),
-                Row.Pick(R.string.row_keyboard, listOf(R.string.value_qwerty, R.string.value_qwertz, R.string.value_abc)),
-                Row.Toggle(R.string.row_animation, on = true),
+                Row.Pick(
+                    R.string.row_temperature,
+                    listOf(R.string.value_celsius, R.string.value_fahrenheit),
+                    chosen = General.temperature(context),
+                    save = { General.setTemperature(context, it) },
+                ),
+                Row.Toggle(R.string.row_beep, General.beep(context)) { General.setBeep(context, it) },
+                Row.Pick(
+                    R.string.row_keyboard,
+                    listOf(R.string.value_qwerty, R.string.value_qwertz, R.string.value_abc),
+                    chosen = General.keyboard(context),
+                    save = { General.setKeyboard(context, it) },
+                ),
+                Row.Toggle(R.string.row_animation, General.animation(context)) { General.setAnimation(context, it) },
                 Row.Page(R.string.software_update, Step.SOFTWARE),
                 Row.Page(R.string.row_software_update_setting, Step.UPDATE_SETTINGS),
                 Row.Page(R.string.row_software_info, Step.ABOUT),
@@ -217,7 +239,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             step == Step.ROOT -> leave()
             step == Step.CUSTOMIZE -> if (!customize.stepBack()) open(Step.ROOT, listScroll)
             step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT || step == Step.PERMISSIONS ||
-                step == Step.THEME || step == Step.UPDATE_SETTINGS -> open(Step.ROOT, listScroll)
+                step == Step.THEME || step == Step.UPDATE_SETTINGS || step == Step.CLOCK -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             step == Step.NETWORKS -> open(Step.ROOT)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
@@ -279,13 +301,14 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                     button(R.string.update_disagree) { open(Step.SOFTWARE) },
                 )
                 Step.ABOUT -> about()
+                Step.CLOCK -> clock()
                 Step.LICENSE -> document("LICENSE")
                 Step.NOTICES -> document("notices.txt")
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
-                next == Step.UPDATE_SETTINGS,
+                next == Step.UPDATE_SETTINGS || next == Step.CLOCK,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -367,6 +390,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 addView(switchView(context, metrics.u, row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
                 setOnClickListener {
                     row.on = !row.on
+                    row.save(row.on)
                     open(Step.ROOT, split.scrolledTo)
                 }
             }
@@ -676,7 +700,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     /** Reads the switches again, after Android has had the screen. */
     fun refreshPermissions() {
-        if (step == Step.PERMISSIONS) open(Step.PERMISSIONS, split.scrolledTo)
+        if (step == Step.PERMISSIONS || step == Step.CLOCK) open(step, split.scrolledTo)
     }
 
     fun onPermissionAnswer(permissions: Array<out String>, results: IntArray) {
@@ -696,6 +720,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         addView(text(value, 5f))
         setOnClickListener {
             row.chosen = index
+            row.save(index)
             unrolled = null
             val chose = row.chose
             // Not while this row is still handling its tap: the whole page may be about to be replaced.
@@ -772,7 +797,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
         }
         listScroll = old.listScroll
-        open(if (old.step == Step.THEME) Step.THEME else Step.ROOT, old.split.scrolledTo)
+        open(if (old.step == Step.THEME || old.step == Step.CLOCK) old.step else Step.ROOT, old.split.scrolledTo)
     }
 
     /** Drops a find that needs files from a drive which is no longer there. */
@@ -780,6 +805,51 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         if (found?.filesMissing() != true) return false
         found = null
         return true
+    }
+
+    private fun setLanguage(index: Int) {
+        General.setLanguage(context, index)
+        // Every word on screen changes, so the whole screen is built again.
+        (context as Activity).recreate()
+    }
+
+    /**
+     * The reference's Clock page. The zone and the 24-hour switch are for Yoder's own clocks: an app
+     * can't set the unit's time or zone, so that is left to Android's date settings.
+     */
+    private fun clock() = list(
+        listOf(
+            Row.Pick(
+                R.string.row_time_zone,
+                General.zones.map { it.first },
+                chosen = General.zone(context),
+            ) {
+                General.setZone(context, it)
+                retheme()
+            },
+            Row.Switch(R.string.row_daylight, General.timeZone(context).useDaylightTime(), enabled = false) {},
+            Row.Switch(R.string.row_auto_time, Settings.Global.getInt(context.contentResolver, Settings.Global.AUTO_TIME, 0) == 1) {
+                show(Intent(Settings.ACTION_DATE_SETTINGS))
+            },
+            Row.Switch(R.string.row_hour_24, General.hour24(context)) {
+                General.setHour24(context, !General.hour24(context))
+                post { retheme() }
+            },
+        ),
+    ).apply {
+        addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val time = TextClock(context).apply {
+            General.apply(this, "h:mm a", "H:mm")
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
+            setTextColor(palette.ink)
+            typeface = resources.getFont(R.font.yoder_sans_regular)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { setColor(palette.veil(40)) }
+        }
+        addView(time, LinearLayout.LayoutParams(px(32f), px(9.6f)).apply {
+            gravity = Gravity.END
+            setMargins(0, px(2f), 0, px(2f))
+        })
     }
 
     private fun updateSettings() = list(
