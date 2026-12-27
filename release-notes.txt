@@ -1,1 +1,1 @@
-Without notification access, the audio card now has an Allow access button that opens Setup > Permissions.
+Audio card: the source, artist and track are evenly spaced; a full-height card puts the cover art under them; and without notification access, an Allow access button opens Setup > Permissions.

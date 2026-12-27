@@ -58,7 +58,6 @@ class AudioCard(context: Context, private val u: Float, private val allow: () ->
         val h = height.toFloat()
         val narrow = w < u * 70
         val tall = h > u * 60
-        val wide = tall && w > u * 100
         val track = NowPlaying.track
         buttons.forEach { it.setEmpty() }
 
@@ -77,7 +76,7 @@ class AudioCard(context: Context, private val u: Float, private val allow: () ->
         val edge = u * if (narrow) 2.7f else 7.7f
         // The source: the app's picture and name.
         var x = edge
-        val top = u * 2.3f
+        val top = u * 2.6f
         track.icon?.let {
             val side = size * 0.9f
             it.setBounds(x.roundToInt(), (top + size * 0.2f).roundToInt(), (x + side).roundToInt(), (top + size * 0.2f + side).roundToInt())
@@ -86,24 +85,18 @@ class AudioCard(context: Context, private val u: Float, private val allow: () ->
         }
         line(canvas, track.app, x, top, w - x - u * 7f, size)
 
-        val art = if (tall) u * if (narrow) 30f else if (wide) 43f else 32f else 0f
-        if (wide) {
-            cover(canvas, track, w - art - u * 7f, u * 11.5f, art)
-            val room = w - art - u * 14f
-            row(canvas, person, track.artist, u * 5f, u * 21.5f, room, u * 6.3f)
-            row(canvas, note, track.title, u * 5f, u * 32.5f, room, u * 6.3f)
-            row(canvas, disc, track.album, u * 5f, u * 43.5f, room, u * 6.3f)
-        } else {
-            val left = u * if (narrow) 2.3f else 5f
-            val room = w - left - u * 2f
-            var y = u * 11f
-            if (tall) {
-                cover(canvas, track, (w - art) / 2, y, art)
-                y += art + u * 2.5f
-            }
-            row(canvas, person, track.artist, left, y, room, size)
-            row(canvas, note, track.title, left, y + u * if (tall) 7f else 7.3f, room, size)
-            if (tall) row(canvas, disc, track.album, left, y + u * 14f, room, size)
+        // The source and the song's lines are all the same distance apart.
+        val left = u * if (narrow) 2.3f else 5f
+        val room = w - left - u * 2f
+        val pitch = u * 7.8f
+        row(canvas, person, track.artist, left, top + pitch, room, size)
+        row(canvas, note, track.title, left, top + pitch * 2, room, size)
+        if (tall) {
+            row(canvas, disc, track.album, left, top + pitch * 3, room, size)
+            // The cover takes what is left above the position line.
+            val above = top + pitch * 4 + u
+            val art = min(h - u * 17f - above, w - left * 2)
+            cover(canvas, track, (w - art) / 2, above, art)
         }
 
         position(canvas, edge, h - u * if (tall) 14f else 13f, w - edge * 2, track.progress())
