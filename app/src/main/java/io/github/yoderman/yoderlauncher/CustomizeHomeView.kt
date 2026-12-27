@@ -19,8 +19,11 @@ import kotlin.math.roundToInt
 
 private const val TILES = 4 // Items on show at once; the arrow brings the rest.
 
-/** The order the splits are offered in, two to a row. */
-private val SPLIT_GRID = listOf(Split.FOUR, Split.TWO, Split.THREE_HALF_RIGHT, Split.THREE_HALF_LEFT)
+/** The pages of splits, in the order they are offered, two to a row: even columns, then 70/30 ones. */
+private val SPLIT_PAGES = listOf(
+    listOf(Split.FOUR, Split.TWO, Split.THREE_HALF_RIGHT, Split.THREE_HALF_LEFT),
+    listOf(Split.TWO_30_70, Split.TWO_70_30, Split.THREE_30_70, Split.THREE_70_30),
+)
 
 /**
  * Setup's Customize Home Screen page, in three steps: the items, with a small picture of Home as it
@@ -36,7 +39,8 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
     private var home = HomeLayout.DEFAULT
     private var step = Step.ITEMS
     private var chosen = Widget.NAVIGATION // The item being placed.
-    private var page = 0 // Of the items.
+    private var itemPage = 0
+    private var splitPage = 0
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
 
     init {
@@ -57,7 +61,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     fun open() {
         home = HomeLayout.load(context)
-        page = 0
+        itemPage = 0
         show(Step.ITEMS)
     }
 
@@ -86,37 +90,14 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     private fun items() {
         heading(R.string.customize_question)
-        val pages = Widget.entries.chunked(TILES)
-        val dots = pages.indices.map { dot() }
-        lateinit var pager: Pager
-        val previous = arrow(forward = false) { pager.turnTo(page - 1) }
-        val next = arrow(forward = true) { pager.turnTo(page + 1) }
-        fun mark() {
-            previous.visibility = if (page > 0) VISIBLE else INVISIBLE
-            next.visibility = if (page < pages.lastIndex) VISIBLE else INVISIBLE
-            dots.forEachIndexed { index, dot -> dot.alpha = if (index == page) 1f else 0.35f }
-        }
-        pager = Pager(context, pages.map(::tiles), page) {
-            page = it
-            mark()
-        }
-        mark()
-        val row = LinearLayout(context)
-        row.addView(previous, LayoutParams(px(10f), MATCH_PARENT))
-        row.addView(pager, LayoutParams(0, MATCH_PARENT, 1f))
-        row.addView(next, LayoutParams(px(10f), MATCH_PARENT))
-        body.addView(row, LayoutParams(MATCH_PARENT, px(21f)))
-        val line = LinearLayout(context).apply { gravity = Gravity.CENTER }
-        for (dot in dots) {
-            line.addView(dot, LayoutParams(px(1.4f), px(1.4f)).apply {
-                marginStart = px(1f)
-                marginEnd = px(1f)
-            })
-        }
-        body.addView(line, LayoutParams(MATCH_PARENT, px(8f)))
+        paged(Widget.entries.chunked(TILES).map(::tiles), itemPage, px(21f)) { itemPage = it }
         val bottom = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         bottom.addView(preview(), LayoutParams(px(58f), px(34f)).apply { marginStart = px(10f) })
-        val change = button(context.getString(R.string.customize_change_layout)) { show(Step.SPLITS) }
+        val change = button(context.getString(R.string.customize_change_layout)) {
+            // Opens on the page that has the split in use.
+            splitPage = SPLIT_PAGES.indexOfFirst { home.split in it }.coerceAtLeast(0)
+            show(Step.SPLITS)
+        }
         bottom.addView(change, LayoutParams(0, px(12f), 1f).apply {
             marginStart = px(12f)
             marginEnd = px(10f)
@@ -131,6 +112,39 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
             topMargin = metrics.headroom
             marginStart = px(7f)
         })
+    }
+
+    /** Pages to flick between, with an arrow to the next on the side it is and dots underneath. */
+    private fun paged(pages: List<View>, start: Int, height: Int, onPage: (Int) -> Unit) {
+        val dots = pages.indices.map { dot() }
+        lateinit var pager: Pager
+        var page = start
+        val previous = arrow(forward = false) { pager.turnTo(page - 1) }
+        val next = arrow(forward = true) { pager.turnTo(page + 1) }
+        fun mark() {
+            previous.visibility = if (page > 0) VISIBLE else INVISIBLE
+            next.visibility = if (page < pages.lastIndex) VISIBLE else INVISIBLE
+            dots.forEachIndexed { index, dot -> dot.alpha = if (index == page) 1f else 0.35f }
+        }
+        pager = Pager(context, pages, start) {
+            page = it
+            onPage(it)
+            mark()
+        }
+        mark()
+        val row = LinearLayout(context)
+        row.addView(previous, LayoutParams(px(10f), MATCH_PARENT))
+        row.addView(pager, LayoutParams(0, MATCH_PARENT, 1f))
+        row.addView(next, LayoutParams(px(10f), MATCH_PARENT))
+        body.addView(row, LayoutParams(MATCH_PARENT, height))
+        val line = LinearLayout(context).apply { gravity = Gravity.CENTER }
+        for (dot in dots) {
+            line.addView(dot, LayoutParams(px(1.4f), px(1.4f)).apply {
+                marginStart = px(1f)
+                marginEnd = px(1f)
+            })
+        }
+        body.addView(line, LayoutParams(MATCH_PARENT, px(8f)))
     }
 
     // One page of item tiles.
@@ -169,7 +183,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     /** Home as it is, drawn small with each area's item named. */
     private fun preview() = drawing(home.split) { slot ->
-        text(context.getString(home.widgets.getValue(slot).label), 4.2f).apply {
+        text(context.getString(home.widgets.getValue(slot).label), if (home.split.width(slot) < 0.5f) 3.4f else 4.2f).apply {
             gravity = Gravity.CENTER
             background = outline()
         }
@@ -196,7 +210,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
         // Takes whatever room is left, so cutouts can't push it off the screen.
         val large = drawing(home.split) { slot ->
-            // Null where the change would give the map a quarter; that area is dimmed.
+            // Null where the change would give the map a quarter or the narrow column; that area is dimmed.
             val result = home.place(chosen, slot)
             val label = button(context.getString(home.widgets.getValue(slot).label))
             label.alpha = if (result != null) 1f else 0.3f
@@ -214,7 +228,13 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     private fun splits() {
         heading(R.string.customize_layout_question)
-        for (row in SPLIT_GRID.chunked(2)) {
+        paged(SPLIT_PAGES.map(::grid), splitPage, px(58f)) { splitPage = it }
+    }
+
+    // One page of splits.
+    private fun grid(splits: List<Split>) = LinearLayout(context).apply {
+        orientation = VERTICAL
+        for (row in splits.chunked(2)) {
             val line = LinearLayout(context).apply { gravity = Gravity.CENTER_HORIZONTAL }
             for (split in row) {
                 val tile = FrameLayout(context).apply {
@@ -228,12 +248,12 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
                     marginEnd = px(1f)
                 })
             }
-            body.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
+            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(2f) })
         }
     }
 
     /** A picture of Home split as [split], with [area] drawing each part. */
-    private fun drawing(split: Split, area: (Slot) -> View) = SlotsLayout(context, split.slots).apply {
+    private fun drawing(split: Split, area: (Slot) -> View) = SlotsLayout(context, split).apply {
         for (slot in split.slots) addView(area(slot))
     }
 
@@ -261,27 +281,27 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
     }
 }
 
-/** Lays its children out as the [slots] of Home, the first child in the first and so on. */
+/** Lays its children out as the areas of a [split] of Home, the first child in the first and so on. */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-private class SlotsLayout(context: Context, private val slots: List<Slot>) : ViewGroup(context) {
+private class SlotsLayout(context: Context, private val split: Split) : ViewGroup(context) {
     private fun across(fraction: Float, size: Int) = (fraction * size).roundToInt()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(width, height)
-        slots.forEachIndexed { index, slot ->
+        split.slots.forEachIndexed { index, slot ->
             getChildAt(index).measure(
-                MeasureSpec.makeMeasureSpec(across(slot.width, width), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(across(split.width(slot), width), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(across(slot.height, height), MeasureSpec.EXACTLY),
             )
         }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        slots.forEachIndexed { index, slot ->
+        split.slots.forEachIndexed { index, slot ->
             val child = getChildAt(index)
-            val x = across(slot.left, right - left)
+            val x = across(split.left(slot), right - left)
             val y = across(slot.top, bottom - top)
             child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
         }

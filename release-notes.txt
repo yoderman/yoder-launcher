@@ -1,1 +1,1 @@
-Home: each half now has the same gap all round its widgets, with a line down the centre.
+Change Layout has a second page with 30/70 and 70/30 splits. The map always takes the wider side.
