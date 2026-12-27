@@ -84,6 +84,7 @@ object NowPlaying {
         stop()
         this.context = context.applicationContext
         hasAccess = allowed(context)
+        Projection.start(context.applicationContext, ::choose)
         if (hasAccess) {
             val component = ComponentName(context, MediaListener::class.java)
             val manager = context.getSystemService(MediaSessionManager::class.java)
@@ -100,6 +101,7 @@ object NowPlaying {
     }
 
     fun stop() {
+        Projection.stop()
         manager?.removeOnActiveSessionsChangedListener(sessionsChanged)
         manager = null
         for (session in sessions) session.controller.unregisterCallback(session.callback)
@@ -159,15 +161,27 @@ object NowPlaying {
         choose()
     }
 
-    /** Android lists the sessions with the one that matters most first. */
+    /**
+     * Android lists the sessions with the one that matters most first. Android Auto is the exception:
+     * the phone is usually joined by Bluetooth too, whose session then says it is playing what is
+     * really coming through Open Headunit, so that one is passed over.
+     */
     private fun choose() {
-        val live = sessions.filter { it.state?.state !in IDLE }
+        var live = sessions.filter { it.state?.state !in IDLE || (Projection.connected && isProjection(it)) }
+        if (live.any(::isProjection)) live = live.filterNot(::isBluetooth)
         val next = live.firstOrNull { isPlaying(it.state) }
             ?: live.firstOrNull { it.controller.sessionToken == shown?.controller?.sessionToken }
+            ?: live.firstOrNull(::isProjection)
             ?: live.firstOrNull()
         shown = next
         track = next?.let(::describe)
         changed()
+    }
+
+    private fun isProjection(session: Session) = Projection.isPlayer(session.controller.packageName)
+
+    private fun isBluetooth(session: Session) = session.controller.packageName.let { name ->
+        name.contains("bluetooth", ignoreCase = true) || app(name).first.contains("bluetooth", ignoreCase = true)
     }
 
     private fun isPlaying(state: PlaybackState?) =
@@ -178,7 +192,9 @@ object NowPlaying {
         val metadata = session.metadata
         fun words(vararg keys: String) =
             keys.firstNotNullOfOrNull { key -> metadata?.getText(key)?.toString()?.takeIf { it.isNotBlank() } }.orEmpty()
-        val (name, icon) = app(session.controller.packageName)
+        val (label, icon) = app(session.controller.packageName)
+        // What matters is what is on the phone, not the name of the app that carries it.
+        val name = if (isProjection(session)) context?.getString(R.string.source_android_auto) ?: label else label
         // A player that lists no actions at all is taken to have them all.
         fun can(action: Long) = state.actions == 0L || state.actions and action != 0L
         return Track(

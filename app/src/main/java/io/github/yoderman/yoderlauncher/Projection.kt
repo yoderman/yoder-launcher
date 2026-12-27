@@ -1,11 +1,15 @@
 package io.github.yoderman.yoderlauncher
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import org.json.JSONException
+import org.json.JSONObject
 
 /** Android Auto, by way of the Open Headunit app. */
 object Projection {
@@ -14,6 +18,59 @@ object Projection {
 
     /** Open Headunit's package; a build of one's own may add a suffix. */
     fun isPlayer(packageName: String) = packageName.startsWith("com.andrerinas.headunitrevived")
+
+    // What Open Headunit sends out when its session changes, and the question that asks it.
+    private const val SESSION_STATE = "com.andrerinas.headunitrevived.SESSION_STATE"
+    private const val QUERY_STATE = "com.andrerinas.openheadunit.ACTION_QUERY_STATE"
+
+    /** True while Open Headunit has a phone connected. */
+    var connected = false
+        private set
+
+    private var listening: Pair<Context, BroadcastReceiver>? = null
+
+    /** Follows whether a phone is connected, calling [changed] whenever that changes. */
+    fun start(context: Context, changed: () -> Unit) {
+        stop()
+        val app = context.applicationContext
+        fun set(now: Boolean) {
+            if (connected == now) return
+            connected = now
+            changed()
+        }
+        val states = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.getStringExtra("state")) {
+                    "connected", "projecting" -> set(true)
+                    "disconnected", "failed" -> set(false)
+                }
+            }
+        }
+        app.registerReceiver(states, IntentFilter(SESSION_STATE))
+        listening = app to states
+
+        // It may have been connected since before anyone was listening.
+        val receiver = receiver(app) ?: return
+        app.sendOrderedBroadcast(
+            Intent(QUERY_STATE).setComponent(receiver), null,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    val reply = resultData ?: return
+                    try {
+                        set(JSONObject(reply).optBoolean("connected"))
+                    } catch (e: JSONException) {
+                        // Not an answer; the next change will tell.
+                    }
+                }
+            },
+            null, 0, null, null,
+        )
+    }
+
+    fun stop() {
+        listening?.let { (app, states) -> app.unregisterReceiver(states) }
+        listening = null
+    }
 
     /** USB vendor numbers of the makers of Android phones. */
     private val PHONE_MAKERS = setOf(
