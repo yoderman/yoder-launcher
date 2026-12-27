@@ -308,13 +308,6 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         }
         previous = pageArrow(90f) { turn(-1) }
         next = pageArrow(-90f) { turn(1) }
-        // Holding an arrow seeks.
-        for ((arrow, up) in listOf(previous to false, next to true)) {
-            arrow.setOnLongClickListener {
-                if (Radio.canSearch) Radio.seek(up)
-                Radio.canSearch
-            }
-        }
         tiles.forEachIndexed { place, tile ->
             tile.view.setOnLongClickListener {
                 val index = presetPage * PRESETS_PER_PAGE + place
