@@ -15,10 +15,13 @@ import kotlin.math.max
 private const val TAG = "YoderMaps"
 private const val INSTALLED = "installed.json"
 private const val SPARE_BYTES = 100_000_000L
+private const val SHADE_BELOW = "waterway_tunnel" // The style's first layer above the land cover.
 
-/** One map file of a release of yoder-maps: an area at the zoom levels [minzoom] and up. */
+/** One file of a release of yoder-maps: map or terrain for an area, at the zoom levels [minzoom] and up. */
 class Pack(
     val id: String,
+    /** Elevation tiles for hill shading rather than map. */
+    val terrain: Boolean,
     val file: String,
     val minzoom: Int,
     /** West, south, east, north; null for the whole world. */
@@ -31,7 +34,7 @@ class Pack(
     fun toJson() = json
 }
 
-/** The map packs of one release, as its catalog.json lists them. Terrain isn't drawn yet, so it is left out. */
+/** The map and terrain packs of one release, as its catalog.json lists them. */
 class MapCatalog(val version: Long, val packs: List<Pack>) {
     fun toJson() = JSONObject().put("format", 1).put("packs", JSONArray(packs.map { it.toJson() }))
 
@@ -41,12 +44,13 @@ class MapCatalog(val version: Long, val packs: List<Pack>) {
             require(json.getInt("format") == 1) { "Unknown catalog format" }
             val listed = json.getJSONArray("packs")
             val packs = (0 until listed.length()).map(listed::getJSONObject)
-                .filter { it.getString("kind") == "map" }
+                .filter { it.getString("kind") == "map" || it.getString("kind") == "terrain" }
                 .map { pack ->
                     val bbox = pack.optString("bbox")
                     Pack(
                         // The id and file become file names here, so nothing that could leave the folder.
                         pack.getString("id").also { require(it.matches(Regex("[a-z0-9-]+"))) },
+                        pack.getString("kind") == "terrain",
                         pack.getString("file").also { require(it.matches(Regex("[a-z0-9-]+\\.pmtiles"))) },
                         pack.getInt("minzoom"),
                         if (bbox.isEmpty()) null else bbox.split(",").map(String::toDouble),
@@ -91,7 +95,8 @@ object MapStore {
 
     /**
      * The bundled style, drawn once for each pack: the wide, coarse ones first. Over its own area each
-     * finer pack first paints out what is underneath, so that nothing shows twice.
+     * finer pack first paints out what is underneath, so that nothing shows twice. A map pack with a
+     * terrain pack of the same area gets hill shading, over the land and under water and roads.
      */
     fun style(context: Context, base: String, maps: MapCatalog): String {
         val style = JSONObject(base)
@@ -100,7 +105,8 @@ object MapStore {
         val color = background.getJSONObject("paint").get("background-color")
         val sources = JSONObject()
         val drawn = JSONArray().put(background)
-        maps.packs.sortedBy { it.minzoom }.forEachIndexed { index, pack ->
+        val terrain = maps.packs.filter { it.terrain }.associateBy { it.id }
+        maps.packs.filterNot { it.terrain }.sortedBy { it.minzoom }.forEachIndexed { index, pack ->
             sources.put(
                 pack.id,
                 JSONObject().put("type", "vector").put("url", "pmtiles://file://${fileFor(context, pack).absolutePath}"),
@@ -115,6 +121,11 @@ object MapStore {
             }
             for (layer in layers) {
                 if (layer === background) continue
+                val relief = terrain["${pack.id}-terrain"]
+                if (relief != null && layer.getString("id") == SHADE_BELOW) {
+                    sources.put(relief.id, elevation(context, relief))
+                    drawn.put(shading(relief, pack.minzoom))
+                }
                 val from = max(layer.optDouble("minzoom", 0.0), if (index == 0) 0.0 else pack.minzoom.toDouble())
                 if (layer.has("maxzoom") && layer.getDouble("maxzoom") <= from) continue
                 val copy = JSONObject(layer.toString())
@@ -126,6 +137,23 @@ object MapStore {
         }
         return style.put("sources", sources).put("layers", drawn).toString()
     }
+
+    private fun elevation(context: Context, pack: Pack) = JSONObject()
+        .put("type", "raster-dem")
+        .put("url", "pmtiles://file://${fileFor(context, pack).absolutePath}")
+        .put("encoding", "terrarium")
+        .put("tileSize", 512)
+
+    private fun shading(pack: Pack, minzoom: Int) = JSONObject()
+        .put("id", "shade@${pack.id}").put("type", "hillshade").put("source", pack.id).put("minzoom", minzoom)
+        .put(
+            "paint",
+            JSONObject()
+                // Lit from the north-west of the map, however the map is turned.
+                .put("hillshade-illumination-anchor", "map")
+                .put("hillshade-exaggeration", 0.5)
+                .put("hillshade-shadow-color", "#59483a"),
+        )
 
     private fun area(bounds: List<Double>): JSONObject {
         val (west, south, east, north) = bounds
