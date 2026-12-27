@@ -1,1 +1,1 @@
-The app is much smaller: the Colorado Springs map is no longer built in. Download maps under Software Update.
+The app is much smaller: the Colorado Springs map is no longer built in; download maps under Software Update. The theme preview in Setup now matches day or night.

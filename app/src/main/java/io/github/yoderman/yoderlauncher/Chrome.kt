@@ -122,6 +122,10 @@ class CardDrawable(private val u: Float) : Drawable() {
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
+        if (!Theme.gradient) {
+            fill.color = theme.cardMiddle
+            return
+        }
         fill.shader = LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(theme.cardTop, theme.cardMiddle, theme.cardBottom),
@@ -136,11 +140,11 @@ class CardDrawable(private val u: Float) : Drawable() {
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         canvas.drawRect(0f, 0f, w, h, fill)
-        canvas.drawRect(0f, 0f, w, h, glow)
+        if (Theme.gradient) canvas.drawRect(0f, 0f, w, h, glow)
         val step = u * 1.5f
         val band = h * 0.38f
         var y = h - step / 2
-        while (y > h - band) {
+        while (Theme.texture && y > h - band) {
             dot.alpha = (115 * (y - (h - band)) / band).roundToInt()
             var x = step / 2
             while (x < w) {
