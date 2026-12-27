@@ -1,1 +1,1 @@
-Android Auto: the audio card now shows it instead of Bluetooth, and the card and the Android Auto source open it the same way every time.
+Radio: stations show FCC call letters (hold one in the Station List to pick its own name or a custom one). With the new Radio+: a Scan button in the Station List, and hold previous/next to seek.
