@@ -114,27 +114,42 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
 
     init {
         val areaHeight = metrics.height - metrics.barHeight
-        val margin = (u * 1.5f).roundToInt()
-        for ((slot, widget) in layout.widgets) {
-            if (widget == Widget.NAVIGATION) continue
+        // One gap everywhere: at the screen's edges, at the map, and between two cards, which each
+        // give half of it.
+        val gap = (u * 1.5f).roundToInt()
+        val half = gap / 2
+        val cards = layout.widgets.filterValues { it != Widget.NAVIGATION }
+        for ((slot, widget) in cards) {
+            // Edges are rounded as positions, so neighbours never overlap into a darker line.
+            val x = (slot.left * metrics.width).roundToInt()
+            val y = (slot.top * areaHeight).roundToInt()
+            val right = ((slot.left + slot.width) * metrics.width).roundToInt()
+            val bottom = ((slot.top + slot.height) * areaHeight).roundToInt()
+
+            val atLeft = slot.left == 0f
+            val atRight = slot.left + slot.width == 1f
+            val cardBeside = cards.keys.any { it.left != slot.left }
+            val before = if (!atLeft && cardBeside) gap - half else gap
+            val after = if (!atRight && cardBeside) half else gap
+            val above = if (slot.top == 0f) gap else gap - half
+            val below = if (slot.top + slot.height == 1f) gap else half
+
             // A darker backing, so the map behind the cards' half doesn't compete with them.
             val cell = FrameLayout(context).apply {
                 setBackgroundColor(Color.argb(150, 4, 8, 13))
                 isClickable = true
-                setPadding(margin, margin, margin, margin)
+                setPadding(before, above, after, below)
                 addView(card(widget), LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
-            addView(cell, LayoutParams((slot.width * metrics.width).roundToInt(), (slot.height * areaHeight).roundToInt()).apply {
-                leftMargin = (slot.left * metrics.width).roundToInt()
-                topMargin = (slot.top * areaHeight).roundToInt()
+            addView(cell, LayoutParams(right - x, bottom - y).apply {
+                leftMargin = x
+                topMargin = y
             })
             // Keeps a card at the screen's edge out from under a camera cutout.
-            val atLeft = slot.left == 0f
-            val atRight = slot.left + slot.width == 1f
             cell.setOnApplyWindowInsetsListener { view, insets ->
-                val left = if (atLeft) insets.displayCutout?.safeInsetLeft ?: 0 else 0
-                val right = if (atRight) insets.displayCutout?.safeInsetRight ?: 0 else 0
-                view.setPadding(margin + left, margin, margin + right, margin)
+                val cutLeft = if (atLeft) insets.displayCutout?.safeInsetLeft ?: 0 else 0
+                val cutRight = if (atRight) insets.displayCutout?.safeInsetRight ?: 0 else 0
+                view.setPadding(before + cutLeft, above, after + cutRight, below)
                 insets
             }
         }
