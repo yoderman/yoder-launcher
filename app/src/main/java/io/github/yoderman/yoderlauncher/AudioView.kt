@@ -200,7 +200,9 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             sourceTile(R.drawable.ic_usb, R.string.source_usb, false, null),
         )
         if (Projection.available(context)) {
-            tiles += sourceTile(R.drawable.ic_phone, R.string.source_android_auto, false) { Projection.launch(context) }
+            tiles += sourceTile(R.drawable.ic_phone, R.string.source_android_auto, false) {
+                if (Projection.connected) Projection.show(context) else Projection.launch(context)
+            }
         }
         val pages = tiles.chunked(TILES_PER_PAGE).map { tileGrid(context, u, it) }
         val column = LinearLayout(context).apply { orientation = VERTICAL }
