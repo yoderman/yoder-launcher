@@ -77,7 +77,10 @@
     <string name="row_auto_day">Auto Day/Night</string>
     <string name="display_adjust">Adjust Brightness</string>
     <string name="brightness_title">Brightness</string>
-    <string name="brightness_refused">Tap − or + to allow Modify system settings</string>
+    <string name="display_general">Display (General)</string>
+    <string name="preview_previous">◀</string>
+    <string name="preview_next">▶</string>
+    <string name="brightness_refused">Tap here to allow Modify system settings</string>
     <string name="brightness_down">−</string>
     <string name="brightness_up">+</string>
     <string name="ok">OK</string>

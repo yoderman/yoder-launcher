@@ -1,1 +1,1 @@
-New: the menu's Display button. Screen Off, Auto Day/Night and brightness. Auto Day/Night starts off; turned on, it sets brightness to zero at night and full by day.
+New: the brightness page now has three previews (test pattern, settings, map), paged with arrows, and a slider you can tap or drag.
