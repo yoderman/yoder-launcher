@@ -1,1 +1,1 @@
-Setup: Clock page, French and Spanish, Beep (off to begin with), a working Animation switch and keyboard layouts. General choices are now remembered.
+Map styles: Style 1, 2 and 3 in Setup > Navigation > Detailed Navi. Settings (seen in day mode), a dark map at night, a less crowded map and a closer starting zoom. Also includes the new Setup General settings.

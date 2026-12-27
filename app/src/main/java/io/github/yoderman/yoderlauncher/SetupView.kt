@@ -38,7 +38,12 @@ const val PERMISSION_REQUEST = 3
  * yet, and every other row that opens a page opens an empty one.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class SetupView(context: Context, private val leave: () -> Unit, private val retheme: () -> Unit) : FrameLayout(context) {
+class SetupView(
+    context: Context,
+    private val leave: () -> Unit,
+    private val retheme: () -> Unit,
+    private val restyleMap: () -> Unit,
+) : FrameLayout(context) {
     private enum class Step(val title: Int) {
         ROOT(R.string.menu_setup),
         EMPTY(R.string.menu_setup), // Titled after the row that opened it.
@@ -58,6 +63,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         NAME(R.string.wifi_add),
         PASSWORD(R.string.wifi_add), // Titled after the network.
         CONNECTING(R.string.wifi_connecting_title),
+        NAVIGATION(R.string.row_navigation_settings),
+        MAP_COLOR(R.string.map_color_title),
     }
 
     private val metrics = ScreenMetrics(context)
@@ -151,7 +158,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 Row.Page(R.string.home_title),
                 Row.Page(R.string.row_favorites),
                 Row.Page(R.string.row_areas_to_avoid),
-                Row.Page(R.string.row_navigation_settings),
+                Row.Page(R.string.row_navigation_settings, Step.NAVIGATION),
             ),
         ),
         Section(
@@ -164,6 +171,31 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         ),
     )
 
+    /** The reference's Detailed Navi. Settings. Only Map Color Customization does anything yet. */
+    private val navigationRows = listOf(
+        Row.Toggle(R.string.navi_low_fuel, on = true),
+        Row.Toggle(R.string.navi_unverified_warning, on = true),
+        Row.Toggle(R.string.navi_unverified_guidance, on = true),
+        Row.Toggle(R.string.navi_street_names, on = true),
+        Row.Link(R.string.navi_poi) {},
+        Row.Link(R.string.navi_calibration) {},
+        Row.Toggle(R.string.navi_adaptive, on = true),
+        Row.Link(R.string.navi_reset_adaptive) {},
+        Row.Toggle(R.string.navi_destination_info, on = false),
+        Row.Toggle(R.string.navi_intersection_zoom, on = true),
+        Row.Toggle(R.string.navi_auto_zoom, on = false),
+        Row.Toggle(R.string.navi_border, on = true),
+        Row.Link(R.string.map_color_title) {
+            naviScroll = split.scrolledTo
+            open(Step.MAP_COLOR)
+        },
+        Row.Toggle(R.string.navi_animation, on = true),
+        Row.Toggle(R.string.navi_dynamic_route, on = true),
+        Row.Toggle(R.string.navi_weather, on = true),
+        Row.Link(R.string.navi_defaults) {},
+    )
+
+    private var naviScroll = 0
     private var section = 0
     private var unrolled: Int? = null // The label of the row whose choices are showing.
     private var emptyTitle = R.string.menu_setup
@@ -242,6 +274,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 step == Step.THEME || step == Step.UPDATE_SETTINGS || step == Step.CLOCK -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             step == Step.NETWORKS -> open(Step.ROOT)
+            step == Step.NAVIGATION -> open(Step.ROOT, listScroll)
+            step == Step.MAP_COLOR -> open(Step.NAVIGATION, naviScroll)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
             step == Step.CONNECTING -> cancel()
             else -> open(Step.SOFTWARE)
@@ -264,7 +298,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         if (next == Step.NETWORK) bar.setTitle(subject)
         if (next == Step.PASSWORD) bar.setTitle(context.getString(R.string.wifi_connect_to, subject))
         shown = snapshot()
-        val wide = next == Step.NETWORKS || next == Step.NAME || next == Step.PASSWORD || next == Step.CONNECTING
+        val wide = next == Step.NETWORKS || next == Step.NAME || next == Step.PASSWORD || next == Step.CONNECTING ||
+            next == Step.MAP_COLOR
         full.visibility = if (wide) VISIBLE else GONE
         if (!wide) full.removeAllViews()
         if (next != Step.NETWORKS) {
@@ -289,9 +324,10 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             when (next) {
                 Step.ROOT -> list(rows())
                 Step.NETWORK -> details()
-                Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING -> error("Not part of the two-pane view")
+                Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING, Step.MAP_COLOR -> error("Not part of the two-pane view")
                 Step.PERMISSIONS -> list(grants.map { Row.Permission(it) })
                 Step.THEME -> list(themeRows())
+                Step.NAVIGATION -> list(navigationRows)
                 Step.EMPTY -> column()
                 Step.SOFTWARE -> software()
                 Step.UPDATE_SETTINGS -> updateSettings()
@@ -308,7 +344,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
-                next == Step.UPDATE_SETTINGS || next == Step.CLOCK,
+                next == Step.UPDATE_SETTINGS || next == Step.CLOCK || next == Step.NAVIGATION,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -391,7 +427,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 setOnClickListener {
                     row.on = !row.on
                     row.save(row.on)
-                    open(Step.ROOT, split.scrolledTo)
+                    open(step, split.scrolledTo)
                 }
             }
             is Row.Permission -> {
@@ -491,10 +527,44 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                     ::back,
                 ) { connect(if (it.isEmpty()) Security.OPEN else security, it) }
             }
+            Step.MAP_COLOR -> mapColours()
             else -> Connecting(context, subject, ::cancel)
         }
         full.removeAllViews()
         full.addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** The reference's Map Color Customization: the styles beside a picture of the one chosen. */
+    private fun mapColours(): View = LinearLayout(context).apply {
+        val chosen = MapLook.style(context)
+        fun choose(style: MapLook) {
+            MapLook.choose(context, style)
+            // Not while the button is still handling its tap: the page is about to be replaced.
+            post {
+                open(Step.MAP_COLOR)
+                restyleMap()
+            }
+        }
+        val names = listOf(R.string.map_style_1, R.string.map_style_2, R.string.map_style_3)
+        val pictures = listOf(R.drawable.map_style_1, R.drawable.map_style_2, R.drawable.map_style_3)
+        val choices = column().apply { setPadding(px(4.6f), px(3.2f), px(3f), px(4f)) }
+        fun size() = LinearLayout.LayoutParams(MATCH_PARENT, px(9.6f)).apply { bottomMargin = px(1.6f) }
+        MapLook.styles.forEachIndexed { index, style ->
+            choices.addView(button(names[index], primary = style == chosen) { choose(style) }, size())
+        }
+        choices.addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        choices.addView(button(R.string.map_style_default) { choose(MapLook.styles.first()) }, size())
+        addView(choices, LinearLayout.LayoutParams(px(42f), MATCH_PARENT))
+        addView(
+            ImageView(context).apply {
+                setImageResource(pictures[MapLook.styles.indexOf(chosen)])
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(0, px(3.2f), 0, px(4f))
+            },
+            LinearLayout.LayoutParams(0, MATCH_PARENT, 1f),
+        )
+        val edge = EdgeColumn(context, ::back)
+        addView(edge, LinearLayout.LayoutParams(edge.baseWidth, MATCH_PARENT))
     }
 
     private fun pick(network: Network) {
