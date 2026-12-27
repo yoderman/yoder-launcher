@@ -9,12 +9,8 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 
-/**
- * The launcher's colour themes, chosen in Setup. The map and the black bars look the same in all of
- * them. Views take their colours when built, so a change means building them again.
- */
-enum class Theme(
-    val label: Int,
+/** The colours of one theme by night or by day. */
+class Palette(
     val title: Int, // The word in the title bar.
     val ink: Int,
     val accent: Int,
@@ -34,70 +30,143 @@ enum class Theme(
     val popup: Int,
     val glass: Int, // The map's button strip.
     val pill: Int, // The menu's Display button.
-    val swatch: Int, // The theme's picture in Setup: a ground and three lines.
-    val swatchLines: IntArray,
+    val day: Boolean = false,
 ) {
-    BLUE(
-        R.string.value_blue,
-        title = rgb(0xF4F4F6), ink = rgb(0xF3F2FF), accent = rgb(0x7E8ECB), lit = rgb(0xAAB8F0),
-        panelTop = rgb(0x21274E), panelBottom = rgb(0x0B0D10), list = rgb(0x35343F), selected = rgb(0x63607A),
-        line = rgb(0xA0A8D7), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x141A27), cardBottom = rgb(0x262B52),
-        glow = argb(0x616074D6), dot = rgb(0x96A5EB), border = argb(0xE0D6DAEE), hint = rgb(0xC4C8E4),
-        popup = rgb(0x090C14), glass = rgb(0x687086), pill = rgb(0x60687E),
-        swatch = rgb(0x181E32), swatchLines = intArrayOf(rgb(0x7E8ECB), rgb(0xA9B8F2), rgb(0xD8D3F6)),
-    ),
-    AMBER(
-        R.string.value_amber,
-        title = rgb(0xEFB469), ink = rgb(0xF3F2FF), accent = rgb(0xDB8F3A), lit = rgb(0xEAB072),
-        panelTop = rgb(0x2A2118), panelBottom = rgb(0x0D0A07), list = rgb(0x4A3520), selected = rgb(0x96602A),
-        line = rgb(0xE0BE96), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x1D150E), cardBottom = rgb(0x4A2A0E),
-        glow = argb(0x57D67D28), dot = rgb(0xFFBE7D), border = argb(0xE0D6DAEE), hint = rgb(0xE4D0B4),
-        popup = rgb(0x120C07), glass = rgb(0x687086), pill = rgb(0x60687E),
-        swatch = rgb(0x221C13), swatchLines = intArrayOf(rgb(0xD7A348), rgb(0xE9C184), rgb(0xF0DFBC)),
-    ),
-    GREEN(
-        R.string.value_green,
-        title = rgb(0x86FF70), ink = rgb(0xF3F2FF), accent = rgb(0x3FD62A), lit = rgb(0x62F54A),
-        panelTop = rgb(0x162A17), panelBottom = rgb(0x080C08), list = rgb(0x1F4420), selected = rgb(0x2A8C1C),
-        line = rgb(0xA0F096), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x0B1C0B), cardBottom = rgb(0x0F3F0C),
-        glow = argb(0x5741DC28), dot = rgb(0x8CFF6E), border = argb(0xE0D6DAEE), hint = rgb(0xC8E8C4),
-        popup = rgb(0x071007), glass = rgb(0x687086), pill = rgb(0x60687E),
-        swatch = rgb(0x122414), swatchLines = intArrayOf(rgb(0x3FD62A), rgb(0x7DFF66), rgb(0xD2FFC9)),
-    ),
-    RED(
-        R.string.value_red,
-        title = rgb(0xC9566B), ink = rgb(0xF3F2FF), accent = rgb(0xB8344C), lit = rgb(0xCF6B84),
-        panelTop = rgb(0x2D2730), panelBottom = rgb(0x0E0C0F), list = rgb(0x4F2433), selected = rgb(0x9C3450),
-        line = rgb(0xE2AABA), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x1D1116), cardBottom = rgb(0x4A1524),
-        glow = argb(0x57BE3250), dot = rgb(0xFF96AF), border = argb(0xE0D6DAEE), hint = rgb(0xE4C4CE),
-        popup = rgb(0x12090C), glass = rgb(0x687086), pill = rgb(0x60687E),
-        swatch = rgb(0x211418), swatchLines = intArrayOf(rgb(0xC95F5B), rgb(0xE79A96), rgb(0xF2CFCF)),
-    ),
-    MONOCHROME(
-        R.string.value_monochrome,
-        title = rgb(0xF4F4F4), ink = rgb(0xF4F4F4), accent = rgb(0xB4B4B4), lit = rgb(0xD6D6D6),
-        panelTop = rgb(0x2A2A2A), panelBottom = rgb(0x0C0C0C), list = rgb(0x3A3A3A), selected = rgb(0x6A6A6A),
-        line = rgb(0xDCDCDC), cardTop = rgb(0x0E0E0E), cardMiddle = rgb(0x171717), cardBottom = rgb(0x383838),
-        glow = argb(0x4DAAAAAA), dot = rgb(0xE1E1E1), border = argb(0xE0E0E0E0), hint = rgb(0xC8C8C8),
-        popup = rgb(0x0E0E0E), glass = rgb(0x707070), pill = rgb(0x686868),
-        swatch = rgb(0x1C1C1C), swatchLines = intArrayOf(rgb(0x8A8A8A), rgb(0xBDBDBD), rgb(0xECECEC)),
-    );
+    val bar = if (day) rgb(0xF1F2F4) else Color.BLACK
+    val barInk = if (day) rgb(0x2B2D33) else rgb(0xF4F4F6)
+    val icon = if (day) rgb(0x2B2D33) else Color.WHITE
+    val onSelected = if (day) Color.WHITE else ink // On the chosen category.
+    val scrim = if (day) argb(0xB0E9EBEF) else argb(0xB804080E) // Over the map behind the menu.
+    val backing = if (day) argb(0x8CE2E5EB) else argb(0x9604080D) // Behind Home's cards.
+    val dim = if (day) argb(0x783C404A) else argb(0x9403050A) // Behind a popup.
+    val field = if (day) Color.WHITE else argb(0x8C000000) // Where text is typed.
 
     fun accent(alpha: Int) = faded(accent, alpha)
+
+    /** A faint wash that stands out from the page: white by night, dark by day. */
+    fun veil(alpha: Int) = faded(if (day) rgb(0x1C1E24) else Color.WHITE, alpha)
+
+    /** A button holding a white picture. */
+    val button get() = if (day) accent else accent(158)
+
+    /** A button holding words. */
+    val primary get() = accent(if (day) 110 else 158)
 
     /** The thin rules between rows. */
     val rule get() = faded(line, 87)
 
     /** The background of a page that covers the map. */
     fun panel() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(panelTop, panelBottom))
+}
+
+private fun dayPalette(accent: Int, lit: Int, list: Int, selected: Int, cardBottom: Int, glow: Int) = Palette(
+    title = rgb(0x2B2D33), ink = rgb(0x26282F), accent = accent, lit = lit,
+    panelTop = rgb(0xF4F5F7), panelBottom = rgb(0xDCDEE3), list = list, selected = selected,
+    line = rgb(0x282C38), cardTop = rgb(0xFBFBFC), cardMiddle = rgb(0xEDEEF1), cardBottom = cardBottom,
+    glow = glow, dot = accent, border = argb(0x735A6070), hint = rgb(0x6B6F7C),
+    popup = rgb(0xF7F8FA), glass = rgb(0x687086), pill = Color.WHITE, day = true,
+)
+
+/** The colours to build views with: the chosen theme's, by night or by day. */
+val palette get() = if (Theme.dayMode) Theme.current.day else Theme.current.night
+
+/**
+ * The launcher's colour themes and the day mode, chosen in Setup. The map looks the same in all of
+ * them. Views take their colours when built, so a change means building them again.
+ */
+enum class Theme(
+    val label: Int,
+    val swatch: Int, // The theme's picture in Setup: a ground and three lines.
+    val swatchLines: IntArray,
+    val night: Palette,
+    val day: Palette,
+) {
+    BLUE(
+        R.string.value_blue,
+        swatch = rgb(0x181E32), swatchLines = intArrayOf(rgb(0x7E8ECB), rgb(0xA9B8F2), rgb(0xD8D3F6)),
+        night = Palette(
+            title = rgb(0xF4F4F6), ink = rgb(0xF3F2FF), accent = rgb(0x7E8ECB), lit = rgb(0xAAB8F0),
+            panelTop = rgb(0x21274E), panelBottom = rgb(0x0B0D10), list = rgb(0x35343F), selected = rgb(0x63607A),
+            line = rgb(0xA0A8D7), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x141A27), cardBottom = rgb(0x262B52),
+            glow = argb(0x616074D6), dot = rgb(0x96A5EB), border = argb(0xE0D6DAEE), hint = rgb(0xC4C8E4),
+            popup = rgb(0x090C14), glass = rgb(0x687086), pill = rgb(0x60687E),
+        ),
+        day = dayPalette(
+            accent = rgb(0x5668A8), lit = rgb(0x6B7FC4), list = rgb(0xC3CBE0), selected = rgb(0x66739F),
+            cardBottom = rgb(0xC9D2EE), glow = argb(0x386074D6),
+        ),
+    ),
+    AMBER(
+        R.string.value_amber,
+        swatch = rgb(0x23160F), swatchLines = intArrayOf(rgb(0xE8701F), rgb(0xFF9A52), rgb(0xFFD2B4)),
+        night = Palette(
+            title = rgb(0xFF9A52), ink = rgb(0xF3F2FF), accent = rgb(0xEA6A1F), lit = rgb(0xFF8C45),
+            panelTop = rgb(0x2B1C16), panelBottom = rgb(0x0D0907), list = rgb(0x4C2818), selected = rgb(0xA04616),
+            line = rgb(0xE6B096), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x1F110C), cardBottom = rgb(0x55200A),
+            glow = argb(0x57E8591A), dot = rgb(0xFF9A66), border = argb(0xE0D6DAEE), hint = rgb(0xE8C8B4),
+            popup = rgb(0x130A06), glass = rgb(0x687086), pill = rgb(0x60687E),
+        ),
+        day = dayPalette(
+            accent = rgb(0xBC5512), lit = rgb(0xDE6A20), list = rgb(0xEBD3C3), selected = rgb(0xAC541B),
+            cardBottom = rgb(0xF5D4BC), glow = argb(0x3DE8591A),
+        ),
+    ),
+    GREEN(
+        R.string.value_green,
+        swatch = rgb(0x122414), swatchLines = intArrayOf(rgb(0x3FD62A), rgb(0x7DFF66), rgb(0xD2FFC9)),
+        night = Palette(
+            title = rgb(0x86FF70), ink = rgb(0xF3F2FF), accent = rgb(0x3FD62A), lit = rgb(0x62F54A),
+            panelTop = rgb(0x162A17), panelBottom = rgb(0x080C08), list = rgb(0x1F4420), selected = rgb(0x2A8C1C),
+            line = rgb(0xA0F096), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x0B1C0B), cardBottom = rgb(0x0F3F0C),
+            glow = argb(0x5741DC28), dot = rgb(0x8CFF6E), border = argb(0xE0D6DAEE), hint = rgb(0xC8E8C4),
+            popup = rgb(0x071007), glass = rgb(0x687086), pill = rgb(0x60687E),
+        ),
+        day = dayPalette(
+            accent = rgb(0x23931A), lit = rgb(0x35C122), list = rgb(0xC4E2BF), selected = rgb(0x2A8C1C),
+            cardBottom = rgb(0xC6EFBD), glow = argb(0x3D41DC28),
+        ),
+    ),
+    RED(
+        R.string.value_red,
+        swatch = rgb(0x211418), swatchLines = intArrayOf(rgb(0xC95F5B), rgb(0xE79A96), rgb(0xF2CFCF)),
+        night = Palette(
+            title = rgb(0xC9566B), ink = rgb(0xF3F2FF), accent = rgb(0xB8344C), lit = rgb(0xCF6B84),
+            panelTop = rgb(0x2D2730), panelBottom = rgb(0x0E0C0F), list = rgb(0x4F2433), selected = rgb(0x9C3450),
+            line = rgb(0xE2AABA), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x1D1116), cardBottom = rgb(0x4A1524),
+            glow = argb(0x57BE3250), dot = rgb(0xFF96AF), border = argb(0xE0D6DAEE), hint = rgb(0xE4C4CE),
+            popup = rgb(0x12090C), glass = rgb(0x687086), pill = rgb(0x60687E),
+        ),
+        day = dayPalette(
+            accent = rgb(0xA92C45), lit = rgb(0xC23F5B), list = rgb(0xE5C6CC), selected = rgb(0x9C3450),
+            cardBottom = rgb(0xF1CDD4), glow = argb(0x33BE3250),
+        ),
+    ),
+    MONOCHROME(
+        R.string.value_monochrome,
+        swatch = rgb(0x1C1C1C), swatchLines = intArrayOf(rgb(0x8A8A8A), rgb(0xBDBDBD), rgb(0xECECEC)),
+        night = Palette(
+            title = rgb(0xF4F4F4), ink = rgb(0xF4F4F4), accent = rgb(0xB4B4B4), lit = rgb(0xD6D6D6),
+            panelTop = rgb(0x2A2A2A), panelBottom = rgb(0x0C0C0C), list = rgb(0x3A3A3A), selected = rgb(0x6A6A6A),
+            line = rgb(0xDCDCDC), cardTop = rgb(0x0E0E0E), cardMiddle = rgb(0x171717), cardBottom = rgb(0x383838),
+            glow = argb(0x4DAAAAAA), dot = rgb(0xE1E1E1), border = argb(0xE0E0E0E0), hint = rgb(0xC8C8C8),
+            popup = rgb(0x0E0E0E), glass = rgb(0x707070), pill = rgb(0x686868),
+        ),
+        day = dayPalette(
+            accent = rgb(0x555555), lit = rgb(0x6E6E6E), list = rgb(0xCCCCCC), selected = rgb(0x6A6A6A),
+            cardBottom = rgb(0xD4D4D4), glow = argb(0x245A5A5A),
+        ),
+    );
 
     companion object {
         var current = BLUE
+            private set
+        var dayMode = false
             private set
 
         fun load(context: Context) {
             val saved = preferences(context).getString(KEY, null)
             current = entries.firstOrNull { it.name == saved } ?: BLUE
+            dayMode = preferences(context).getBoolean(DAY, false)
         }
 
         fun choose(context: Context, theme: Theme) {
@@ -105,9 +174,15 @@ enum class Theme(
             preferences(context).edit().putString(KEY, theme.name).apply()
         }
 
+        fun chooseDay(context: Context, on: Boolean) {
+            dayMode = on
+            preferences(context).edit().putBoolean(DAY, on).apply()
+        }
+
         private fun preferences(context: Context) = context.getSharedPreferences("theme", Context.MODE_PRIVATE)
 
         private const val KEY = "theme"
+        private const val DAY = "day"
     }
 }
 

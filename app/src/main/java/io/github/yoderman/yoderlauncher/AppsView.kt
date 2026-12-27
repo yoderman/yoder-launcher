@@ -49,7 +49,7 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
-        background = Theme.current.panel()
+        background = palette.panel()
         isClickable = true // Touches must not fall through to the map.
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
 
@@ -189,8 +189,8 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
 
     // A tile's background; one that is on the page is brighter and outlined in the catalog.
     private fun face(picked: Boolean) = GradientDrawable().apply {
-        setColor(if (picked) Theme.current.accent(170) else Theme.current.accent(70))
-        if (picked) setStroke(px(0.5f).coerceAtLeast(2), Color.WHITE)
+        setColor(if (picked) palette.accent(170) else palette.accent(70))
+        if (picked) setStroke(px(0.5f).coerceAtLeast(2), palette.icon)
     }
 
     private fun catalogButton() = words(context.getString(R.string.app_catalog), 4.8f).apply {
@@ -207,7 +207,7 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
     private fun words(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(Theme.current.ink)
+        setTextColor(palette.ink)
         includeFontPadding = false
     }
 

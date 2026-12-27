@@ -72,6 +72,7 @@
     <string name="row_language">Language</string>
     <string name="row_customize_home">Customize Home Screen</string>
     <string name="row_theme">Theme Setting</string>
+    <string name="row_day_mode">Day Mode</string>
     <string name="row_units">Unit of Measurement</string>
     <string name="row_temperature">Unit of Temperature</string>
     <string name="row_beep">Beep</string>
