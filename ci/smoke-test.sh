@@ -6,7 +6,7 @@ apk=$1
 out=$2
 package=io.github.yoderman.yoderlauncher
 mkdir -p "$out"
-trap 'adb logcat -d > "$out/logcat.txt"; for f in "$out"/*.png; do echo "IMG $(basename "$f" .png)"; convert "$f" -resize 800 -quality 65 jpg:- | base64 -w 3000; echo IMGEND; done' EXIT
+trap 'adb logcat -d > "$out/logcat.txt"; for f in "$out"/*.png; do echo "IMG $(basename "$f" .png)"; base64 -w 4000 "$f"; echo IMGEND; done' EXIT
 
 fail() {
   echo "FAIL: $1"
