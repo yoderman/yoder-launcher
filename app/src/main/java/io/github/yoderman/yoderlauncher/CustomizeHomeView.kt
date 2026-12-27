@@ -43,7 +43,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
 
     init {
         orientation = HORIZONTAL
-        background = Theme.current.panel()
+        background = colors.panel()
         isClickable = true // Touches must not fall through to the map.
         addView(body, LayoutParams(0, MATCH_PARENT, 1f))
         // The back button's column, the same one the rest of Setup has.
@@ -146,8 +146,8 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
         heading(R.string.customize_area)
         val name = context.getString(R.string.customize_chosen, context.getString(chosen.label))
         val banner = text(name, 4.8f).apply {
-            setTextColor(Color.rgb(20, 24, 40))
-            setBackgroundColor(Color.rgb(214, 217, 230))
+            setTextColor(if (colors.day) Color.WHITE else Color.rgb(20, 24, 40))
+            setBackgroundColor(if (colors.day) colors.selected else Color.rgb(214, 217, 230))
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(1.5f), 0, px(1.5f), 0)
         }
@@ -190,7 +190,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
             val line = LinearLayout(context).apply { gravity = Gravity.CENTER_HORIZONTAL }
             for (split in row) {
                 val tile = FrameLayout(context).apply {
-                    setBackgroundColor(Theme.current.accent(70))
+                    setBackgroundColor(colors.accent(70))
                     val picture = drawing(split) { View(context).apply { background = outline() } }
                     addView(picture, FrameLayout.LayoutParams(px(40f), px(23f), Gravity.CENTER))
                     setOnClickListener { choose(home.switch(context, split)) }
@@ -210,19 +210,19 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
     }
 
     private fun outline() = GradientDrawable().apply {
-        setStroke(px(0.3f).coerceAtLeast(1), Theme.current.border)
+        setStroke(px(0.3f).coerceAtLeast(1), colors.border)
     }
 
     private fun button(label: String, action: (() -> Unit)? = null) = text(label, 5.4f).apply {
         gravity = Gravity.CENTER
-        setBackgroundColor(Theme.current.accent(70))
+        setBackgroundColor(colors.accent(70))
         if (action != null) setOnClickListener { action() }
     }
 
     private fun text(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(Theme.current.ink)
+        setTextColor(colors.ink)
         includeFontPadding = false
     }
 

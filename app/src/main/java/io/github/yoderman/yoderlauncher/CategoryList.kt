@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -39,7 +40,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     private val down = arrow(up = false)
 
     init {
-        setBackgroundColor(Theme.current.list)
+        setBackgroundColor(colors.list)
         isClickable = true
         setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
@@ -56,9 +57,9 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     }
 
     fun select(index: Int) {
-        strip.getChildAt(selected).setBackgroundColor(Color.TRANSPARENT)
+        mark(selected, false)
         selected = index
-        strip.getChildAt(selected).setBackgroundColor(Theme.current.selected)
+        mark(selected, true)
         onSelect(index)
     }
 
@@ -96,25 +97,32 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         val category = categories[index]
         gravity = Gravity.CENTER_VERTICAL
         setPadding((u * 3).roundToInt(), 0, (u * 2).roundToInt(), 0)
-        if (index == selected) setBackgroundColor(Theme.current.selected)
         val size = (u * 6).roundToInt()
         addView(ImageView(context).apply {
             setImageResource(category.icon)
-            setColorFilter(Color.WHITE)
         }, LinearLayout.LayoutParams(size, size))
         addView(AppText(context).apply {
             setText(category.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
-            setTextColor(Theme.current.ink)
             setSingleLine()
             setPadding((u * 2.4f).roundToInt(), 0, 0, 0)
         })
         setOnClickListener { select(index) }
+        mark(this, index == selected)
+    }
+
+    private fun mark(index: Int, on: Boolean) = mark(strip.getChildAt(index) as LinearLayout, on)
+
+    private fun mark(row: LinearLayout, on: Boolean) {
+        row.setBackgroundColor(if (on) colors.selected else Color.TRANSPARENT)
+        (row.getChildAt(0) as ImageView).setColorFilter(if (on) colors.onSelected else colors.icon)
+        (row.getChildAt(1) as TextView).setTextColor(if (on) colors.onSelected else colors.ink)
     }
 
     private fun arrow(up: Boolean) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
-        setBackgroundColor(Theme.current.list) // Hides the rows passing underneath.
+        setColorFilter(colors.icon)
+        setBackgroundColor(colors.list) // Hides the rows passing underneath.
         if (up) rotation = 180f
         val pad = (u * 3.8f).roundToInt()
         setPadding(0, pad, 0, pad)

@@ -59,7 +59,7 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
         zoomButton(R.drawable.ic_minus) { onZoom(-1.0) }
     }
 
-    fun recolour() = setBackgroundColor(faded(Theme.current.glass, 184))
+    fun recolour() = setBackgroundColor(faded(colors.glass, 184))
 
     /** Shows [text] or else [image] in the view button, and [direction] under it. */
     fun show(text: String?, image: Int, direction: String) {

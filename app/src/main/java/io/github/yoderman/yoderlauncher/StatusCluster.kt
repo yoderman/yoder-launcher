@@ -38,6 +38,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
     private val wifi = ImageView(context).apply { setImageResource(R.drawable.ic_wifi) }
     private val battery = Glyph(context, ::drawBattery)
     private val bluetooth = ImageView(context).apply { setImageResource(R.drawable.ic_bluetooth) }
+    private val clock = TextClock(context)
     private var signalLevel = 0
     private var batteryLevel = 1f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -55,16 +56,25 @@ class StatusCluster(context: Context) : LinearLayout(context) {
             field = value
             background = if (value) pill else null
             setPadding(overhang, (u * 0.6f).roundToInt(), overhang, (u * 0.6f).roundToInt())
+            // White on the pill; on a title bar, whatever stands out from it.
+            tint(if (value) Color.rgb(244, 244, 246) else colors.barInk)
         }
+
+    private fun tint(ink: Int) {
+        clock.setTextColor(ink)
+        paint.color = ink
+        for (icon in listOf(wifi, bluetooth)) icon.setColorFilter(ink)
+        signal.invalidate()
+        battery.invalidate()
+    }
 
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(TextClock(context).apply {
+        addView(clock.apply {
             format12Hour = "h:mm"
             format24Hour = "H:mm"
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 8.5f)
-            setTextColor(Color.rgb(244, 244, 246))
             typeface = resources.getFont(R.font.yoder_sans_regular) // Its digits are all one width.
             includeFontPadding = false
         })

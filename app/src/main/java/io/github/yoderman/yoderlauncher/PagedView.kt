@@ -57,6 +57,7 @@ class PagedView(context: Context, pages: List<View>, start: Int, height: Int, on
 
     private fun arrow(forward: Boolean, action: () -> Unit) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
+        setColorFilter(colors.icon)
         rotation = if (forward) -90f else 90f
         val side = px((ARROW_WIDTH - 6f) / 2) // Leaves a chevron six units wide.
         setPadding(side, px(2f), side, px(2f))
@@ -66,7 +67,7 @@ class PagedView(context: Context, pages: List<View>, start: Int, height: Int, on
     private fun dot() = View(context).apply {
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.WHITE)
+            setColor(colors.icon)
         }
     }
 
