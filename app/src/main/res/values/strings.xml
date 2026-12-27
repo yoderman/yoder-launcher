@@ -257,4 +257,25 @@
         <item>W</item>
         <item>NW</item>
     </string-array>
+    <string name="map_color_title">Map Color Customization</string>
+    <string name="map_style_1">Style 1</string>
+    <string name="map_style_2">Style 2</string>
+    <string name="map_style_3">Style 3</string>
+    <string name="map_style_default">Default</string>
+    <string name="navi_low_fuel">Low Fuel Warning Pop-up</string>
+    <string name="navi_unverified_warning">Unverified Roads Guidance Warning</string>
+    <string name="navi_unverified_guidance">Guidance on Unverified Roads</string>
+    <string name="navi_street_names">Guidance with Street Names</string>
+    <string name="navi_poi">Favorite POI Categories</string>
+    <string name="navi_calibration">Calibration</string>
+    <string name="navi_adaptive">Adaptive Route</string>
+    <string name="navi_reset_adaptive">Reset Adaptive Route</string>
+    <string name="navi_destination_info">Automatic Destination List Info</string>
+    <string name="navi_intersection_zoom">Intersection Zoom Map</string>
+    <string name="navi_auto_zoom">Automatic Zoom</string>
+    <string name="navi_border">State Border Guidance</string>
+    <string name="navi_animation">Map Animation</string>
+    <string name="navi_dynamic_route">Dynamic Route</string>
+    <string name="navi_weather">Weather Incident Warnings</string>
+    <string name="navi_defaults">Restore the Default Settings</string>
 </resources>

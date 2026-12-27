@@ -230,4 +230,25 @@
         <item>O</item>
         <item>NO</item>
     </string-array>
+    <string name="map_color_title">Personnalisation des couleurs</string>
+    <string name="map_style_1">Style 1</string>
+    <string name="map_style_2">Style 2</string>
+    <string name="map_style_3">Style 3</string>
+    <string name="map_style_default">Par défaut</string>
+    <string name="navi_low_fuel">Alerte de bas niveau de carburant</string>
+    <string name="navi_unverified_warning">Avertissement routes non vérifiées</string>
+    <string name="navi_unverified_guidance">Guidage sur routes non vérifiées</string>
+    <string name="navi_street_names">Guidage avec noms de rues</string>
+    <string name="navi_poi">Catégories de PI favoris</string>
+    <string name="navi_calibration">Étalonnage</string>
+    <string name="navi_adaptive">Itinéraire adaptatif</string>
+    <string name="navi_reset_adaptive">Réinitialiser l’itinéraire adaptatif</string>
+    <string name="navi_destination_info">Infos automatiques des destinations</string>
+    <string name="navi_intersection_zoom">Carte agrandie aux intersections</string>
+    <string name="navi_auto_zoom">Zoom automatique</string>
+    <string name="navi_border">Guidage aux frontières d’État</string>
+    <string name="navi_animation">Animation de la carte</string>
+    <string name="navi_dynamic_route">Itinéraire dynamique</string>
+    <string name="navi_weather">Alertes météo</string>
+    <string name="navi_defaults">Rétablir les réglages par défaut</string>
 </resources>

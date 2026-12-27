@@ -69,12 +69,14 @@ class MapActivity : Activity() {
     private lateinit var gpsStatus: TextView
     /** The three views, in the order the rail button steps through them. All keep the car centred. */
     private enum class ViewMode(val camera: Int, val zoom: Double, val tilt: Double) {
-        NORTH_2D(CameraMode.TRACKING_GPS_NORTH, 15.0, 0.0),
-        FOLLOW_2D(CameraMode.TRACKING_GPS, 15.0, 0.0),
-        FOLLOW_3D(CameraMode.TRACKING_GPS, 16.5, 55.0),
+        NORTH_2D(CameraMode.TRACKING_GPS_NORTH, 16.0, 0.0),
+        FOLLOW_2D(CameraMode.TRACKING_GPS, 16.0, 0.0),
+        FOLLOW_3D(CameraMode.TRACKING_GPS, 17.5, 55.0),
     }
 
     private lateinit var homeLayout: HomeLayout // As chosen in Setup.
+    private var mapLook: MapLook? = null // What the map was last coloured as.
+    private var styleRequest = 0 // Tells one reading of the map's style from the next.
     private var shownTop = 0.0 // The camera's top padding, as last asked for.
     private lateinit var metrics: ScreenMetrics
     private lateinit var rail: MapRail
@@ -239,14 +241,21 @@ class MapActivity : Activity() {
         mapView.addOnDidFailLoadingMapListener { showError(it) }
         mapView.addOnDidBecomeIdleListener { Log.i(TAG, "Map idle") }
 
-        MapUpdate.onInstalled = { runOnUiThread(::reloadMap) }
+        MapUpdate.onInstalled = {
+            runOnUiThread {
+                reloadMap()
+                gpsStatus.visibility = View.GONE
+            }
+        }
         checkForUpdatesAtStart()
+        val look = MapLook.current(this)
+        mapLook = look
         thread(name = "map-data") {
             try {
                 // Not under a download, as when the screen is built again for another language.
                 if (MapUpdate.percent == null) MapStore.cleanUp(this)
                 File(filesDir, "colorado-springs.mbtiles").delete() // Came with earlier versions.
-                val style = loadStyle()
+                val style = loadStyle(look)
                 runOnUiThread { if (!isDestroyed) showMap(style) }
             } catch (e: IOException) {
                 Log.e(TAG, "Could not prepare the map", e)
@@ -354,7 +363,7 @@ class MapActivity : Activity() {
         TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
     private fun newSetup(): SetupView =
-        SetupView(this, { showPage(Page.MENU) }, ::retheme).apply { visibility = View.GONE }
+        SetupView(this, { showPage(Page.MENU) }, ::retheme, ::restyleMap).apply { visibility = View.GONE }
 
     private fun newApps() = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
@@ -376,6 +385,7 @@ class MapActivity : Activity() {
         displayPage.takeOver(oldDisplay)
         home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
+        restyleMap()
         statusCluster.applyClock()
         credits = listOf(credits.first(), menu.footerText)
         if (creditGone) menu.footerText.visibility = View.GONE
@@ -497,10 +507,14 @@ class MapActivity : Activity() {
     /** Switches to newly installed maps. */
     private fun reloadMap() {
         val map = map ?: return
+        val look = MapLook.current(this)
+        mapLook = look
+        val mine = ++styleRequest
         thread(name = "map-data") {
-            val json = loadStyle()
+            val json = loadStyle(look)
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
+                // A later choice may have been made while this one was being read.
+                if (isDestroyed || mine != styleRequest) return@runOnUiThread
                 limitCamera(map)
                 map.setStyle(Style.Builder().fromJson(json)) {
                     addCarImages(it)
@@ -509,9 +523,13 @@ class MapActivity : Activity() {
                     updateCarIcon()
                     showView()
                 }
-                gpsStatus.visibility = View.GONE
             }
         }
+    }
+
+    /** Colours the map again if day, night or the chosen style calls for it. */
+    private fun restyleMap() {
+        if (MapLook.current(this) != mapLook) reloadMap()
     }
 
     private fun showMap(style: String) {
@@ -523,6 +541,7 @@ class MapActivity : Activity() {
                 fadeCredit()
                 status.visibility = View.GONE // Comes back with the frame rate once the map moves.
                 map.setOnFpsChangedListener(FrameRate()::onFrame)
+                this.map?.let { restyleMap() } // The look may have changed while the map was starting.
             }
         }
     }
@@ -890,12 +909,16 @@ class MapActivity : Activity() {
      * The downloaded maps if there are any, otherwise the outline of the world that comes with the
      * app, which is only enough to show roughly where the car is.
      */
-    private fun loadStyle(): String {
+    private fun loadStyle(look: MapLook): String {
         val base = assets.open("bright/style.json").bufferedReader().use { it.readText() }
         val maps = MapStore.installed(this)
         downloadedMaps = maps != null
-        if (maps != null) return MapStore.style(this, base, maps)
-        return base.replace("mbtiles://{mbtiles}", "pmtiles://asset://$WORLD_OUTLINE")
+        val style = if (maps != null) {
+            MapStore.style(this, base, maps)
+        } else {
+            base.replace("mbtiles://{mbtiles}", "pmtiles://asset://$WORLD_OUTLINE")
+        }
+        return look.paint(style)
     }
 
     private fun showError(message: String) {
@@ -1014,7 +1037,7 @@ class MapActivity : Activity() {
         const val WORLD_OUTLINE = "world.pmtiles" // Zoom levels 0 and 1 of the planet pack.
         const val BUILDINGS_3D = "building-3d" // The layer's name in the style.
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
-        const val START_ZOOM = 15.0
+        const val START_ZOOM = 16.0
         const val PREF_MODE = "view"
         const val IN_SETUP = "in_setup"
         const val ZOOM_MILLIS = 250
