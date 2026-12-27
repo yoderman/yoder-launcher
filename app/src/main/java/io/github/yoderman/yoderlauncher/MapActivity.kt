@@ -181,7 +181,7 @@ class MapActivity : Activity() {
         audio = newAudio()
         displayPage = newDisplay()
         homeLayout = HomeLayout.load(this)
-        home = HomeView(this, homeLayout, ::openPermissions).apply { visibility = View.GONE }
+        home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
             padClearOfCutout(0, metrics.sidePadding - statusCluster.overhang)
@@ -353,7 +353,7 @@ class MapActivity : Activity() {
         displayPage = newDisplay()
         replace(oldDisplay, displayPage)
         displayPage.takeOver(oldDisplay)
-        home = HomeView(this, homeLayout, ::openPermissions).apply { visibility = View.GONE }.also { replace(home, it) }
+        home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
         credits = listOf(credits.first(), menu.footerText)
         if (creditGone) menu.footerText.visibility = View.GONE
@@ -375,13 +375,28 @@ class MapActivity : Activity() {
         val chosen = HomeLayout.load(this)
         if (chosen == homeLayout) return
         homeLayout = chosen
-        home = HomeView(this, chosen, ::openPermissions).also { replace(home, it) }
+        home = HomeView(this, chosen, ::openPermissions, ::openPlaying).also { replace(home, it) }
     }
 
     /** Setup's Permissions page, for a card on Home that needs something allowed. */
     private fun openPermissions() {
         setup.openPermissions()
         showPage(Page.SETUP)
+    }
+
+    /**
+     * From Home's audio card: the sources if nothing is playing or paused, and otherwise the screen
+     * for what is, which for Android Auto is the projection itself.
+     */
+    private fun openPlaying() {
+        val player = NowPlaying.track?.packageName
+        if (player != null && Projection.isPlayer(player)) return Projection.show(this)
+        when {
+            player == null -> audio.openSources()
+            Radio.isPlayer(player) -> audio.openRadio()
+            else -> audio.openNowPlaying()
+        }
+        showPage(Page.AUDIO)
     }
 
     private fun showPage(next: Page) {

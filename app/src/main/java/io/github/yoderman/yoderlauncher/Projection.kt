@@ -10,6 +10,10 @@ import android.hardware.usb.UsbManager
 /** Android Auto, by way of the Open Headunit app. */
 object Projection {
     private const val CONNECT = "com.andrerinas.openheadunit.ACTION_CONNECT"
+    private const val RAISE = "com.andrerinas.openheadunit.ACTION_RAISE_PROJECTION"
+
+    /** Open Headunit's package; a build of one's own may add a suffix. */
+    fun isPlayer(packageName: String) = packageName.startsWith("com.andrerinas.headunitrevived")
 
     /** USB vendor numbers of the makers of Android phones. */
     private val PHONE_MAKERS = setOf(
@@ -53,10 +57,15 @@ object Projection {
         }
 
     /** Has Open Headunit connect to the phone on the cable; it brings the projection up itself. */
-    fun launch(context: Context) {
+    fun launch(context: Context) = send(context, CONNECT)
+
+    /** Brings a projection that is already running to the front. */
+    fun show(context: Context) = send(context, RAISE)
+
+    private fun send(context: Context, action: String) {
         val receiver = receiver(context) ?: return
         context.sendBroadcast(
-            Intent(CONNECT).setComponent(receiver).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES),
+            Intent(action).setComponent(receiver).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES),
         )
     }
 }

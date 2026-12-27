@@ -8,7 +8,7 @@ Android 9 (minSdk 28) and is first being built for an Atoto A5L.
 So far it is a full-screen, landscape map that follows your GPS position and, once maps are downloaded
 under Software Update, works with no internet connection. The button at the top of the map rail steps through north up,
 heading up and 3D. Drag, turn or zoom the map to look around, and the same button brings you back. **Home** shows the map beside audio and weather
-cards. The audio card follows whatever is playing on the unit and can play, pause and skip it, once it has
+cards. The audio card follows whatever is playing on the unit, can play, pause and skip it, and opens it when tapped, once it has
 notification access (**Setup > Permissions**); weather is a dummy for now. It sits under a title bar with the clock and status icons; tapping the title switches between Home and a Menu of tiles, where only
 **Destination**, **Audio**,
 **Apps** and **Setup** do anything so far. **Audio** has a source page; its AM and FM presets and station list work

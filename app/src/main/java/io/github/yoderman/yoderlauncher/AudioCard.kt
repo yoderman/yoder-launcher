@@ -19,10 +19,15 @@ import kotlin.math.roundToInt
 /**
  * The Home audio widget, laid out after Toyota's: the source, the song, a position line and three
  * buttons between short ticks. A card the height of the screen adds the cover art and the album.
- * Only the buttons answer a touch. Without notification access, the one button calls [allow].
+ * A touch off the buttons opens the page for what is playing. Without notification access, the one button calls [allow].
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class AudioCard(context: Context, private val u: Float, private val allow: () -> Unit) : View(context) {
+class AudioCard(
+    context: Context,
+    private val u: Float,
+    private val allow: () -> Unit,
+    private val open: () -> Unit,
+) : View(context) {
     private val theme = palette
     private val regular = resources.getFont(R.font.yoder_sans_regular)
     private val narrowFont = resources.getFont(R.font.yoder_sans_narrow_regular)
@@ -229,28 +234,35 @@ class AudioCard(context: Context, private val u: Float, private val allow: () ->
 
     private fun buttonAt(event: MotionEvent) = buttons.indexOfFirst { it.contains(event.x, event.y) }
 
-    /** A touch anywhere but on a button is left to what is underneath. */
+    /** The button there, or else the card itself; -1 off the card. */
+    private fun targetAt(event: MotionEvent): Int {
+        val button = buttonAt(event)
+        if (button >= 0) return button
+        return if (event.x in 0f..width.toFloat() && event.y in 0f..height.toFloat()) CARD else -1
+    }
+
+    /** A touch anywhere but on a button opens the page for what is playing. */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                held = buttonAt(event)
-                if (held < 0) return false
+                held = targetAt(event)
             }
             MotionEvent.ACTION_UP -> {
-                if (held >= 0 && buttonAt(event) == held) {
+                if (held >= 0 && targetAt(event) == held) {
                     playSoundEffect(android.view.SoundEffectConstants.CLICK)
                     when (held) {
                         0 -> NowPlaying.skipBack()
                         1 -> NowPlaying.playOrPause()
                         2 -> NowPlaying.skipOn()
                         ALLOW -> allow()
+                        CARD -> open()
                     }
                 }
                 held = -1
             }
             MotionEvent.ACTION_CANCEL -> held = -1
-            MotionEvent.ACTION_MOVE -> if (held >= 0 && buttonAt(event) != held) held = -1
+            MotionEvent.ACTION_MOVE -> if (held >= 0 && targetAt(event) != held) held = -1
         }
         invalidate()
         return true
@@ -259,5 +271,6 @@ class AudioCard(context: Context, private val u: Float, private val allow: () ->
     private companion object {
         const val TICK_MILLIS = 500L
         const val ALLOW = 3
+        const val CARD = 4
     }
 }

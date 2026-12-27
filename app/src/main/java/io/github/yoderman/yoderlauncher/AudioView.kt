@@ -27,12 +27,12 @@ private const val PRESETS_PER_PAGE = 6
 
 /**
  * The Audio page. Its source page is laid out like the Apps page; AM and FM then show the radio's
- * presets or its station list, as chosen in the left column, which follows the source. Bluetooth and
- * USB don't do anything yet.
+ * presets or its station list, and other players what is playing, as chosen in the left column, which
+ * follows the source. The Bluetooth and USB sources don't do anything yet.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(context) {
-    private enum class Screen { SOURCE, PRESETS, STATIONS }
+    private enum class Screen { SOURCE, PRESETS, STATIONS, NOW_PLAYING }
 
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
@@ -42,6 +42,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val body = FrameLayout(context)
     private val edge = EdgeColumn(context) { if (!stepBack()) leave() }
     private var screen = Screen.SOURCE
+    private var returnTo: Screen? = null // From the sources.
     private var am = false
     private var presetPage = 0
     private var update: () -> Unit = {} // Brings the screen on show up to date with the radio.
@@ -49,6 +50,10 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val radioChanged: () -> Unit = {
         Radio.tuned?.let { preferences.edit().putString(lastKey(it.am), "${it.band}:${it.khz}").apply() }
         update()
+    }
+
+    private val playingChanged: () -> Unit = {
+        if (screen == Screen.NOW_PLAYING) update()
     }
 
     // A phone was plugged in or pulled out.
@@ -73,6 +78,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Radio.watch(radioChanged)
+        NowPlaying.watch(playingChanged)
         context.registerReceiver(usbChanged, IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -82,22 +88,41 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     override fun onDetachedFromWindow() {
         context.unregisterReceiver(usbChanged)
         Radio.unwatch(radioChanged)
+        NowPlaying.unwatch(playingChanged)
         super.onDetachedFromWindow()
     }
 
     /** Shows the radio if that was the last source chosen, and otherwise the sources. */
     fun open() {
-        val source = preferences.getString(SOURCE, null)
-        if (source == null) return show(Screen.SOURCE)
-        am = source == "am"
-        show(Screen.PRESETS)
-        Radio.connect(context)
+        if (preferences.getString(SOURCE, null) == null) openSources() else openRadio()
     }
 
-    /** Goes from the sources back to the radio, if that is where they were opened from. */
-    fun stepBack(): Boolean {
-        if (screen != Screen.SOURCE || preferences.getString(SOURCE, null) == null) return false
+    fun openSources() {
+        returnTo = null
+        show(Screen.SOURCE)
+    }
+
+    /** The presets of the band the radio is on, or of the one last chosen. */
+    fun openRadio() {
+        am = preferences.getString(SOURCE, null) == "am"
         show(Screen.PRESETS)
+        Radio.connect(context) {
+            val tuned = Radio.tuned ?: return@connect
+            preferences.edit().putString(SOURCE, if (tuned.am) "am" else "fm").apply()
+            if (tuned.am != am && screen == Screen.PRESETS) {
+                am = tuned.am
+                show(Screen.PRESETS)
+            }
+        }
+    }
+
+    fun openNowPlaying() = show(Screen.NOW_PLAYING)
+
+    /** Goes from the sources back to where they were opened from. */
+    fun stepBack(): Boolean {
+        val back = returnTo ?: return false
+        if (screen != Screen.SOURCE) return false
+        show(back)
         return true
     }
 
@@ -105,8 +130,14 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         screen = next
         update = {}
         val source = next == Screen.SOURCE
-        bar.setTitle(if (source) R.string.audio_source_title else R.string.radio_title)
-        edge.back.visibility = if (source && preferences.getString(SOURCE, null) != null) VISIBLE else INVISIBLE
+        val playing = next == Screen.NOW_PLAYING
+        bar.setTitle(when {
+            source -> R.string.audio_source_title
+            playing -> R.string.menu_audio
+            else -> R.string.radio_title
+        })
+        edge.back.visibility = if (source && returnTo != null) VISIBLE else INVISIBLE
+        edge.visibility = if (playing) GONE else VISIBLE // What is playing takes the whole width.
         while (edge.childCount > 1) edge.removeViewAt(1) // The station list's scrollbar.
         showCategories(next)
         body.removeAllViews()
@@ -114,24 +145,48 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             Screen.SOURCE -> showSources()
             Screen.PRESETS -> showPresets()
             Screen.STATIONS -> showStations()
+            Screen.NOW_PLAYING -> showNowPlaying()
         }
     }
 
     private fun showCategories(next: Screen) {
-        val categories = mutableListOf(Category(R.string.audio_source, R.drawable.ic_source))
-        if (next != Screen.SOURCE) {
-            categories += Category(R.string.radio_presets, R.drawable.ic_presets)
-            categories += Category(R.string.radio_stations, R.drawable.ic_station_list)
-            categories += Category(R.string.radio_options, R.drawable.ic_options, inert = true)
-            categories += Category(R.string.audio_sound, R.drawable.ic_sound, inert = true)
+        // Each row, and the screen it opens; none for those that don't do anything yet.
+        val rows = mutableListOf<Pair<Category, Screen?>>(
+            Category(R.string.audio_source, R.drawable.ic_source) to Screen.SOURCE,
+        )
+        fun inert(label: Int, icon: Int) = rows.add(Category(label, icon, inert = true) to null)
+        when (next) {
+            Screen.SOURCE -> {}
+            Screen.NOW_PLAYING -> {
+                rows += Category(R.string.audio_now_playing, R.drawable.ic_now_playing) to Screen.NOW_PLAYING
+                inert(R.string.audio_songs, R.drawable.ic_station_list)
+                inert(R.string.audio_sound, R.drawable.ic_sound)
+            }
+            Screen.PRESETS, Screen.STATIONS -> {
+                rows += Category(R.string.radio_presets, R.drawable.ic_presets) to Screen.PRESETS
+                rows += Category(R.string.radio_stations, R.drawable.ic_station_list) to Screen.STATIONS
+                inert(R.string.radio_options, R.drawable.ic_options)
+                inert(R.string.audio_sound, R.drawable.ic_sound)
+            }
         }
-        val list = CategoryList(context, categories) { index ->
-            val chosen = Screen.entries[index]
-            if (chosen != screen) post { show(chosen) } // Not while the list is still handling the tap.
+        val list = CategoryList(context, rows.map { it.first }) { index ->
+            val chosen = rows[index].second
+            // Not while the list is still handling the tap.
+            if (chosen != null && chosen != screen) post {
+                if (chosen == Screen.SOURCE) returnTo = screen
+                show(chosen)
+            }
         }
         left.removeAllViews()
         left.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        if (next != Screen.SOURCE) list.select(next.ordinal)
+        val here = rows.indexOfFirst { it.second == next }
+        if (here > 0) list.select(here)
+    }
+
+    private fun showNowPlaying() {
+        val view = NowPlayingView(context, u)
+        body.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        update = view::invalidate
     }
 
     // The sources.
