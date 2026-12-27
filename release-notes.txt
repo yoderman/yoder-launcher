@@ -1,1 +1,1 @@
-Map styles: Style 1, 2 and 3 in Setup > Navigation > Detailed Navi. Settings (seen in day mode), a dark map at night, a less crowded map and a closer starting zoom. Also includes the new Setup General settings.
+Map styles: Style 1, 2 and 3 in Setup > Navigation > Detailed Navi. Settings (seen in day mode), a dark map at night, a less crowded map and a closer starting zoom.
