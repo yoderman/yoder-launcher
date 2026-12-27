@@ -23,6 +23,8 @@ class Pack(
     val id: String,
     /** Elevation tiles for hill shading rather than map. */
     val terrain: Boolean,
+    /** A table of roads and their limits, which isn't drawn. */
+    val speed: Boolean,
     val file: String,
     val minzoom: Int,
     /** West, south, east, north; null for the whole world. */
@@ -45,14 +47,15 @@ class MapCatalog(val version: Long, val packs: List<Pack>) {
             require(json.getInt("format") == 1) { "Unknown catalog format" }
             val listed = json.getJSONArray("packs")
             val packs = (0 until listed.length()).map(listed::getJSONObject)
-                .filter { it.getString("kind") == "map" || it.getString("kind") == "terrain" }
+                .filter { it.getString("kind") in setOf("map", "terrain", "speed") }
                 .map { pack ->
                     val bbox = pack.optString("bbox")
                     Pack(
                         // The id and file become file names here, so nothing that could leave the folder.
                         pack.getString("id").also { require(it.matches(Regex("[a-z0-9-]+"))) },
                         pack.getString("kind") == "terrain",
-                        pack.getString("file").also { require(it.matches(Regex("[a-z0-9-]+\\.pmtiles"))) },
+                        pack.getString("kind") == "speed",
+                        pack.getString("file").also { require(it.matches(Regex("[a-z0-9-]+\\.(pmtiles|bin)"))) },
                         pack.getInt("minzoom"),
                         if (bbox.isEmpty()) null else bbox.split(",").map(String::toDouble),
                         pack.getLong("size"),
@@ -74,7 +77,7 @@ object MapStore {
     private fun folder(context: Context) = File(context.filesDir, "maps").apply { mkdirs() }
 
     /** Named after its contents, so a new version never overwrites one the map is reading. */
-    fun fileFor(context: Context, pack: Pack) = File(folder(context), "${pack.id}-${pack.sha256.take(12)}.pmtiles")
+    fun fileFor(context: Context, pack: Pack) = File(folder(context), "${pack.id}-${pack.sha256.take(12)}.${pack.file.substringAfterLast('.')}")
 
     fun has(context: Context, pack: Pack) = fileFor(context, pack).length() == pack.size
 
@@ -94,15 +97,17 @@ object MapStore {
             MapCatalog.parse(File(folder(context), INSTALLED).readText()).packs.map { fileFor(context, it).name }
         }.getOrDefault(emptyList())
         val maps = folder(context).listFiles().orEmpty()
-            .filter { it.name.endsWith(".part") || it.name.endsWith(".pmtiles") && it.name !in listed }
+            .filter { it.name.endsWith(".part") || isPack(it) && it.name !in listed }
         return maps + listOfNotNull(File(context.cacheDir, APK_NAME).takeIf { it.exists() })
     }
 
     /** Removes maps that have been replaced. Only safe before the map has opened any. */
     fun cleanUp(context: Context) {
         val keep = installed(context)?.packs?.map { fileFor(context, it).name } ?: return
-        folder(context).listFiles()?.filter { it.name.endsWith(".pmtiles") && it.name !in keep }?.forEach { it.delete() }
+        folder(context).listFiles()?.filter { isPack(it) && it.name !in keep }?.forEach { it.delete() }
     }
+
+    private fun isPack(file: File) = file.name.endsWith(".pmtiles") || file.name.endsWith(".bin")
 
     /**
      * The bundled style, drawn once for each pack: the wide, coarse ones first. Over its own area each
@@ -117,7 +122,7 @@ object MapStore {
         val sources = JSONObject()
         val drawn = JSONArray().put(background)
         val terrain = maps.packs.filter { it.terrain }.associateBy { it.id }
-        maps.packs.filterNot { it.terrain }.sortedBy { it.minzoom }.forEachIndexed { index, pack ->
+        maps.packs.filterNot { it.terrain || it.speed }.sortedBy { it.minzoom }.forEachIndexed { index, pack ->
             sources.put(
                 pack.id,
                 JSONObject().put("type", "vector").put("url", "pmtiles://file://${fileFor(context, pack).absolutePath}"),

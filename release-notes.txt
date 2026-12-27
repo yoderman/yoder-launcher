@@ -1,3 +1,1 @@
-Smoother driving: the car sticks to the road, glides between GPS fixes and 3D tilts in cleanly. Wider roads and a more golden amber.
-Software Update fills the screen, shows the licenses, download progress and a new spinner; one tap closes its messages.
-Scroll buttons wrap round at the ends.
+Speed limits: a US speed limit sign shows while driving where the limit is known. It needs the new Colorado speed limit file: turn on Download Maps and update.

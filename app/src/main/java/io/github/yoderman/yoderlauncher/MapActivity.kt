@@ -97,6 +97,8 @@ class MapActivity : Activity() {
     private var heading = 0f // Degrees from north; kept while stopped.
     private var headingKnown = false
     private var arriving: ValueAnimator? = null // Moving the camera to a view.
+    private var speedLimits: List<SpeedLimits> = emptyList()
+    private lateinit var speedSign: SpeedSign
     private var started = false
     private lateinit var statusCluster: StatusCluster
     private lateinit var mapControls: View
@@ -179,6 +181,9 @@ class MapActivity : Activity() {
             addView(status, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(corner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            speedSign = SpeedSign(this@MapActivity)
+            val wide = (metrics.u * 12).roundToInt()
+            addView(speedSign, FrameLayout.LayoutParams(wide, wide * 5 / 4, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
                 val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
                 val cutout = insets.displayCutout
@@ -858,6 +863,8 @@ class MapActivity : Activity() {
     private fun place(shown: Location, moving: Boolean) {
         if (shown.provider != LocationManager.GPS_PROVIDER) return
         val at = Place(shown.latitude, shown.longitude, heading)
+        // Left as it was while stopped, when there is no fresh heading to tell roads apart by.
+        if (moving) speedSign.limit = speedLimits.firstNotNullOfOrNull { it.limit(at) }
         val road = if (headingKnown) snapToRoad(at, roadsAround(at)) else null
         var place = road ?: at
         if (moving) place = place.ahead(shown.speed * LOOK_AHEAD_SECONDS)
@@ -970,6 +977,11 @@ class MapActivity : Activity() {
         val base = assets.open("bright/style.json").bufferedReader().use { it.readText() }
         val maps = MapStore.installed(this)
         downloadedMaps = maps != null
+        speedLimits = maps?.packs.orEmpty().filter { it.speed }.mapNotNull { pack ->
+            runCatching { SpeedLimits(MapStore.fileFor(this, pack)) }
+                .onFailure { Log.w(TAG, "Unreadable ${pack.file}", it) }
+                .getOrNull()
+        }
         val style = if (maps != null) {
             MapStore.style(this, base, maps)
         } else {

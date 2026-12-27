@@ -12,7 +12,13 @@ private const val MOST_TURNED = 35f // Degrees between the car's heading and the
 private const val METRES_PER_DEGREE_TURNED = 0.2 // How much a mismatch in direction counts against a road.
 
 /** A place, and which way the road there runs in the direction of travel. */
-class Place(val latitude: Double, val longitude: Double, val course: Float) {
+class Place(
+    val latitude: Double,
+    val longitude: Double,
+    val course: Float,
+    val road: Int = -1, // Which of the roads it was snapped to,
+    val reversed: Boolean = false, // and whether it travels against the order of that road's points.
+) {
     /** [metres] further on in a straight line. */
     fun ahead(metres: Double): Place {
         val angle = Math.toRadians(course.toDouble())
@@ -32,7 +38,7 @@ fun snapToRoad(at: Place, roads: List<List<Pair<Double, Double>>>): Place? {
     val east = METRES_PER_DEGREE * cos(Math.toRadians(at.latitude))
     var best: Place? = null
     var bestScore = Double.MAX_VALUE
-    for (road in roads) {
+    for ((number, road) in roads.withIndex()) {
         for (index in 1 until road.size) {
             // Metres east and north of the car.
             val ax = (road[index - 1].second - at.longitude) * east
@@ -48,13 +54,14 @@ fun snapToRoad(at: Place, roads: List<List<Pair<Double, Double>>>): Place? {
             if (away > REACH) continue
             var course = Math.toDegrees(atan2(dx, dy)).toFloat().mod(360f)
             // A road runs both ways: take the one nearer the car's heading.
-            if (abs(turn(at.course, course)) > 90f) course = (course + 180f).mod(360f)
+            val reversed = abs(turn(at.course, course)) > 90f
+            if (reversed) course = (course + 180f).mod(360f)
             val turned = abs(turn(at.course, course))
             if (turned > MOST_TURNED) continue
             val score = away + turned * METRES_PER_DEGREE_TURNED
             if (score < bestScore) {
                 bestScore = score
-                best = Place(at.latitude + y / METRES_PER_DEGREE, at.longitude + x / east, course)
+                best = Place(at.latitude + y / METRES_PER_DEGREE, at.longitude + x / east, course, number, reversed)
             }
         }
     }
