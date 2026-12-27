@@ -102,7 +102,7 @@ class SplitView(
      * pill that can be dragged. Draws nothing when everything fits.
      */
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float, val rowHeight: Int) :
+    internal class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float, val rowHeight: Int) :
         View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private var grab: Float? = null // Where the finger holds the pill, from its top.

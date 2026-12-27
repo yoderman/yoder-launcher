@@ -1,1 +1,1 @@
-The Permissions page has its back button.
+Setup > Wi-Fi now works: switch Wi-Fi, pick a network, enter its password and connect. The Permissions page has its back button.

@@ -72,6 +72,10 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
 
     fun setTitle(title: Int) = label.setText(title)
 
+    fun setTitle(title: String) {
+        label.text = title
+    }
+
     init {
         val metrics = ScreenMetrics(context)
         setBackgroundColor(Color.BLACK)

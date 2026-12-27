@@ -4,16 +4,21 @@ import android.annotation.SuppressLint
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.wifi.SupplicantState
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -27,7 +32,7 @@ const val STORAGE_REQUEST = 2
 const val PERMISSION_REQUEST = 3
 
 /**
- * Setup. Software Update and Permissions work; other switches and choices move but change nothing
+ * Setup. Software Update, Permissions and Wi-Fi work; other switches and choices move but change nothing
  * yet, and every other row that opens a page opens an empty one.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
@@ -43,6 +48,11 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         NOTICES(R.string.about_notices),
         CUSTOMIZE(R.string.row_customize_home),
         PERMISSIONS(R.string.row_permissions),
+        NETWORKS(R.string.row_available_networks),
+        NETWORK(R.string.setup_wifi), // Titled after the network.
+        NAME(R.string.wifi_add),
+        PASSWORD(R.string.wifi_add), // Titled after the network.
+        CONNECTING(R.string.wifi_connecting_title),
     }
 
     private val metrics = ScreenMetrics(context)
@@ -53,6 +63,10 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         class Pick(label: Int, val values: List<Int>, var chosen: Int = 0) : Row(label)
         class Toggle(label: Int, var on: Boolean) : Row(label)
         class Permission(val grant: Grant) : Row(grant.label)
+        class Switch(label: Int, val on: Boolean, val enabled: Boolean = true, val flip: () -> Unit) : Row(label)
+        class Fact(label: Int, val value: String) : Row(label)
+        class Link(label: Int, val enabled: Boolean = true, val follow: () -> Unit) : Row(label)
+        class Centred(val value: String) : Row(0)
     }
 
     private class Section(val category: Category, val rows: List<Row>)
@@ -116,11 +130,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         ),
         Section(
             Category(R.string.setup_wifi, R.drawable.ic_wifi),
-            listOf(
-                Row.Toggle(R.string.row_hotspot, on = false),
-                Row.Pick(R.string.row_password, onOff),
-                Row.Page(R.string.row_how_to_connect),
-            ),
+            emptyList(), // Made afresh from the device's state: see wifiRows.
         ),
         Section(
             Category(R.string.menu_apps, R.drawable.ic_apps),
@@ -142,11 +152,30 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
     private var checking = false
     private var popup: View? = null
 
+    private val wifi = Wifi(context)
+    private val full = FrameLayout(context) // The Wi-Fi pages that take the whole width.
+    private var networks: NetworkList? = null
+    private var choosing = false // The next network tapped shows its details.
+    private var subject = "" // The network the page is about.
+    private var newName: String? = null // A network being typed in rather than picked.
+    private var added: Int? = null // Saved just now, to be removed if joining fails.
+    private var shown = "" // What the Wi-Fi page was last built from.
+
     private val installed = context.packageManager.getPackageInfo(context.packageName, 0)
 
     init {
         addView(split, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         addView(customize, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+        addView(full, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+        full.visibility = GONE
+        full.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.rgb(33, 39, 78), Color.rgb(11, 13, 16)),
+        )
+        full.isClickable = true // Touches must not fall through to the map.
+        full.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
+            insets
+        }
         addView(installing, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         customize.visibility = GONE
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
@@ -166,6 +195,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     /** Back to the top of Setup, unless an install is under way. */
     fun reset() {
+        if (step == Step.CONNECTING) cancel()
         if (installing.visibility != VISIBLE) split.reset()
     }
 
@@ -177,6 +207,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
             step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT || step == Step.PERMISSIONS ->
                 open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
+            step == Step.NETWORKS -> open(Step.ROOT)
+            step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
+            step == Step.CONNECTING -> cancel()
             else -> open(Step.SOFTWARE)
         }
     }
@@ -192,6 +225,22 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         step = next
         dismiss()
         bar.setTitle(if (next == Step.EMPTY) emptyTitle else next.title)
+        if (next == Step.NETWORK) bar.setTitle(subject)
+        if (next == Step.PASSWORD) bar.setTitle(context.getString(R.string.wifi_connect_to, subject))
+        shown = snapshot()
+        val wide = next == Step.NETWORKS || next == Step.NAME || next == Step.PASSWORD || next == Step.CONNECTING
+        full.visibility = if (wide) VISIBLE else GONE
+        if (!wide) full.removeAllViews()
+        if (next != Step.NETWORKS) {
+            networks = null
+            choosing = false
+        }
+        if (wide) {
+            split.visibility = GONE
+            customize.visibility = GONE
+            wideOpen(next, at)
+            return
+        }
         // This one page has the screen's whole width.
         val whole = next == Step.CUSTOMIZE
         split.visibility = if (whole) GONE else VISIBLE
@@ -202,7 +251,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         }
         split.show(
             when (next) {
-                Step.ROOT -> list(sections[section].rows)
+                Step.ROOT -> list(rows())
+                Step.NETWORK -> details()
+                Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING -> error("Not part of the two-pane view")
                 Step.PERMISSIONS -> list(grants.map { Row.Permission(it) })
                 Step.EMPTY -> column()
                 Step.SOFTWARE -> software()
@@ -217,7 +268,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
-            rows = next == Step.ROOT || next == Step.PERMISSIONS,
+            rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -236,9 +287,20 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         }
     }
 
+    private fun rows() = if (isWifi()) wifiRows() else sections[section].rows
+
+    private fun isWifi() = sections[section].category.label == R.string.setup_wifi
+
     private fun rowView(row: Row) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(px(3.7f), 0, px(2.7f), 0)
+        if (row is Row.Centred) {
+            addView(
+                text(row.value, 5f).apply { gravity = Gravity.CENTER; setSingleLine() },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            )
+            return@apply
+        }
         addView(text(row.label, 5f).apply { setSingleLine() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         when (row) {
             is Row.Page -> setOnClickListener {
@@ -268,7 +330,254 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 addView(switch(row.grant.granted(context)), LinearLayout.LayoutParams(px(22f), px(8.4f)))
                 setOnClickListener { change(row.grant) }
             }
+            is Row.Switch -> {
+                addView(switch(row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
+                if (row.enabled) setOnClickListener { row.flip() } else alpha = DIM
+            }
+            is Row.Fact -> addView(text(row.value, 5f))
+            is Row.Link -> if (row.enabled) setOnClickListener { row.follow() } else alpha = DIM
+            is Row.Centred -> error("Drawn above")
         }
+    }
+
+    private fun wifiRows(): List<Row> {
+        val on = wifi.on
+        return listOf(
+            Row.Switch(R.string.row_wifi_power, on) {
+                if (!wifi.setOn(!on)) notice(R.string.wifi_refused)
+                open(Step.ROOT)
+            },
+            Row.Switch(R.string.row_wifi_access, wifi.accessing, enabled = on) {
+                wifi.setAccessing(!wifi.accessing)
+                open(Step.ROOT)
+            },
+            Row.Centred(wifi.current ?: context.getString(R.string.wifi_none)),
+            Row.Link(R.string.row_available_networks, enabled = on) { showNetworks() },
+            // Push-button setup, which Android 9 dropped.
+            Row.Link(R.string.row_easy_setup, enabled = false) {},
+            Row.Link(R.string.row_detailed_settings) {
+                emptyTitle = R.string.row_detailed_settings
+                open(Step.EMPTY)
+            },
+        )
+    }
+
+    private fun showNetworks() {
+        if (!wifi.maySee) {
+            (context as Activity).requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                PERMISSION_REQUEST,
+            )
+            return
+        }
+        wifi.scan()
+        open(Step.NETWORKS)
+        if (wifi.locationOff) notice(R.string.wifi_location_off)
+    }
+
+    private fun wideOpen(next: Step, at: Int) {
+        val view: View = when (next) {
+            Step.NETWORKS -> NetworkList(
+                context, wifi.networks(), wifi.current, choosing, at, ::back, ::pick,
+                onAdd = {
+                    newName = null
+                    open(Step.NAME)
+                },
+                onDetails = {
+                    choosing = !choosing
+                    open(Step.NETWORKS, networks?.scrolled ?: 0)
+                    if (choosing) notice(R.string.wifi_choose)
+                },
+            ).also { networks = it }
+            Step.NAME -> Keyboard(
+                context, context.getString(R.string.wifi_enter_name), secret = false,
+                longEnough = { it.isNotEmpty() && it.toByteArray().size <= 32 }, ::back,
+            ) {
+                newName = it
+                subject = it
+                open(Step.PASSWORD)
+            }
+            Step.PASSWORD -> {
+                val security = if (newName != null) Security.PSK else wifi.network(subject).security
+                Keyboard(
+                    context, context.getString(R.string.wifi_enter_password), secret = true,
+                    longEnough = {
+                        when {
+                            // A network typed in may have no password.
+                            newName != null && it.isEmpty() -> true
+                            security == Security.WEP -> it.length >= 5
+                            else -> it.length >= 8
+                        }
+                    },
+                    ::back,
+                ) { connect(if (it.isEmpty()) Security.OPEN else security, it) }
+            }
+            else -> Connecting(context, subject, ::cancel)
+        }
+        full.removeAllViews()
+        full.addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun pick(network: Network) {
+        subject = network.name
+        newName = null
+        val saved = network.savedId
+        when {
+            choosing -> open(Step.NETWORK)
+            network.name == wifi.current -> open(Step.NETWORK)
+            saved != null -> start(saved, justAdded = false)
+            network.security == Security.ENTERPRISE -> notice(R.string.wifi_enterprise)
+            network.security == Security.OPEN -> connect(Security.OPEN, "")
+            else -> open(Step.PASSWORD)
+        }
+    }
+
+    private fun connect(security: Security, password: String) {
+        val id = wifi.add(subject, security, password, hidden = newName != null)
+        if (id == null) notice(R.string.wifi_refused) else start(id, justAdded = true)
+    }
+
+    private fun start(id: Int, justAdded: Boolean) {
+        added = id.takeIf { justAdded }
+        if (!wifi.join(id)) {
+            wifi.abandon(subject, added)
+            notice(R.string.wifi_refused)
+            return
+        }
+        open(Step.CONNECTING)
+        attempt++
+        follow(attempt, 0)
+    }
+
+    private var attempt = 0 // Tells one try at joining from the next.
+
+    /** Watches a try at joining until it succeeds or runs out of time. */
+    private fun follow(mine: Int, waited: Long) {
+        postDelayed({
+            val screen = full.getChildAt(0) as? Connecting
+            if (mine != attempt || step != Step.CONNECTING || screen == null) return@postDelayed
+            when {
+                wifi.current == subject -> {
+                    added = null
+                    screen.succeed()
+                    postDelayed({ if (mine == attempt && step == Step.CONNECTING) open(Step.ROOT) }, NOTICE_MILLIS)
+                }
+                waited >= CONNECT_MILLIS -> fail(R.string.wifi_failed)
+                else -> {
+                    screen.tick(
+                        when (wifi.state) {
+                            SupplicantState.COMPLETED -> R.string.wifi_receiving
+                            SupplicantState.ASSOCIATED, SupplicantState.FOUR_WAY_HANDSHAKE,
+                            SupplicantState.GROUP_HANDSHAKE,
+                            -> R.string.wifi_authenticating
+                            else -> R.string.wifi_associating
+                        },
+                    )
+                    follow(mine, waited + TICK_MILLIS)
+                }
+            }
+        }, TICK_MILLIS)
+    }
+
+    private fun fail(message: Int) {
+        wifi.abandon(subject, added)
+        added = null
+        attempt++
+        open(Step.NETWORKS)
+        notice(message)
+    }
+
+    private fun cancel() {
+        // Once it has succeeded there is nothing to take back.
+        if (wifi.current != subject) wifi.abandon(subject, added)
+        added = null
+        attempt++
+        open(Step.NETWORKS)
+    }
+
+    private fun details() = column().apply {
+        val network = wifi.network(subject)
+        val ours = wifi.ours(network)
+        val security = network.seen?.capabilities.orEmpty()
+        val name = context.getString(
+            when (network.security) {
+                Security.OPEN -> R.string.wifi_security_none
+                Security.WEP -> R.string.wifi_security_wep
+                Security.ENTERPRISE -> R.string.wifi_security_enterprise
+                Security.PSK -> if ("WPA2" in security) R.string.wifi_security_wpa2 else R.string.wifi_security_wpa
+            },
+        )
+        val band = network.seen?.let { context.getString(if (it.frequency < 3000) R.string.wifi_band_2 else R.string.wifi_band_5) }
+        addView(list(listOf(
+            Row.Switch(R.string.row_auto_connect, network.savedId != null && wifi.autoConnects(network), enabled = ours) {
+                wifi.setAutoConnect(network, !wifi.autoConnects(network))
+                open(Step.NETWORK)
+            },
+            Row.Fact(R.string.row_security, if (network.seen == null) "–" else name),
+            Row.Fact(R.string.row_band, band ?: "–"),
+            Row.Fact(R.string.row_mac, network.seen?.BSSID?.uppercase() ?: "–"),
+        )))
+        val forget = button(R.string.wifi_forget) {
+            if (wifi.forget(network)) open(Step.NETWORKS) else notice(R.string.wifi_refused)
+        }
+        if (!ours) {
+            forget.alpha = DIM
+            forget.setOnClickListener {
+                if (network.savedId != null) notice(R.string.wifi_saved_elsewhere)
+            }
+        }
+        addView(forget, LinearLayout.LayoutParams(MATCH_PARENT, px(9.6f)).apply {
+            setMargins(px(3.7f), px(3.3f), px(3.7f), 0)
+        })
+    }
+
+    /** What the Wi-Fi page on show depends on, so that it is only rebuilt when something has changed. */
+    private fun snapshot(): String = when {
+        step == Step.ROOT && isWifi() -> "${wifi.on} ${wifi.accessing} ${wifi.current}"
+        step == Step.NETWORKS -> wifi.networks().joinToString { "${it.name}/${it.level}/${it.savedId}" } + wifi.current
+        else -> ""
+    }
+
+    private val wifiChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // A wrong password is only ever announced.
+            val error = intent.getIntExtra(WifiManager.EXTRA_SUPPLICANT_ERROR, -1)
+            if (step == Step.CONNECTING && error == WifiManager.ERROR_AUTHENTICATING && added != null) {
+                fail(R.string.wifi_wrong_password)
+                return
+            }
+            if (!isShown || popup != null || snapshot() == shown) return
+            when {
+                step == Step.ROOT && isWifi() -> open(Step.ROOT, split.scrolledTo)
+                step == Step.NETWORKS -> open(Step.NETWORKS, networks?.scrolled ?: 0)
+            }
+        }
+    }
+
+    // Android scans by itself only now and then.
+    private val rescan = object : Runnable {
+        override fun run() {
+            if (step == Step.NETWORKS && isShown) wifi.scan()
+            postDelayed(this, SCAN_MILLIS)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val changes = IntentFilter().apply {
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+            addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+            addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
+        }
+        context.registerReceiver(wifiChanges, changes)
+        postDelayed(rescan, SCAN_MILLIS)
+    }
+
+    override fun onDetachedFromWindow() {
+        context.unregisterReceiver(wifiChanges)
+        removeCallbacks(rescan)
+        super.onDetachedFromWindow()
     }
 
     private fun change(grant: Grant) {
@@ -506,13 +815,14 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 rightMargin = px(4.5f)
             })
         }
-        split.panel.addView(shade, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val host = if (full.visibility == VISIBLE) full else split.panel
+        host.addView(shade, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         popup = shade
         return shade
     }
 
     private fun dismiss() {
-        popup?.let(split.panel::removeView)
+        popup?.let { (it.parent as? ViewGroup)?.removeView(it) }
         popup = null
     }
 
@@ -561,5 +871,9 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private companion object {
         const val NOTICE_MILLIS = 2500L
+        const val TICK_MILLIS = 500L
+        const val CONNECT_MILLIS = 30_000L
+        const val SCAN_MILLIS = 35_000L // Android 9 allows four scans in two minutes.
+        const val DIM = 0.38f
     }
 }
