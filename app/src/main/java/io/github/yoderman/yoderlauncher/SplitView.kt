@@ -75,17 +75,18 @@ class SplitView(
 
     /**
      * Replaces the right-hand content, scrolled to [at]. A list of rows ([rows]) starts level with
-     * the categories and ends where their last whole row does.
+     * the categories and ends where their last whole row does. The first page of a category has no
+     * back button ([canGoBack]); a list opened from it keeps one.
      */
-    fun show(content: View, at: Int = 0, rows: Boolean = false) {
+    fun show(content: View, at: Int = 0, rows: Boolean = false, canGoBack: Boolean = !rows) {
         // One pixel more at each end than the categories take, for the rule above the first row.
         scroll.layoutParams = FrameLayout.LayoutParams(
             MATCH_PARENT, if (rows) list.slots * list.rowHeight + 1 else MATCH_PARENT,
         ).apply { topMargin = if (rows) list.headroom - 1 else 0 }
         // The scrollbar takes the rows the back button leaves it.
-        back.visibility = if (rows) GONE else VISIBLE
-        column.layoutParams = LayoutParams(MATCH_PARENT, (list.slots - if (rows) 0 else 1) * list.rowHeight).apply {
-            topMargin = if (rows) list.headroom else 0
+        back.visibility = if (canGoBack) VISIBLE else GONE
+        column.layoutParams = LayoutParams(MATCH_PARENT, (list.slots - if (canGoBack) 1 else 0) * list.rowHeight).apply {
+            topMargin = if (canGoBack) 0 else list.headroom
         }
         content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> column.invalidate() }
         scroll.removeAllViews()
@@ -101,7 +102,7 @@ class SplitView(
      * pill that can be dragged. Draws nothing when everything fits.
      */
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float, val rowHeight: Int) :
+    internal class ScrollColumn(context: Context, val scroll: ScrollView, val u: Float, val rowHeight: Int) :
         View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private var grab: Float? = null // Where the finger holds the pill, from its top.
