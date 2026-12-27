@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -14,6 +15,7 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -52,8 +54,9 @@ import kotlin.math.roundToInt
 
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
 class MapActivity : Activity() {
-    /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles; APPS the picked apps. */
-    private enum class Page { MAP, HOME, MENU, SETUP, APPS }
+    /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles; APPS the picked apps;
+     * DISPLAY the screen's own settings. */
+    private enum class Page { MAP, HOME, MENU, SETUP, APPS, DISPLAY }
 
     private var page = Page.MAP
     private lateinit var homeBar: View
@@ -90,6 +93,15 @@ class MapActivity : Activity() {
     private lateinit var credits: List<View> // The map credit, where it shows.
     private lateinit var setup: SetupView
     private lateinit var apps: AppsView
+    private lateinit var displayPage: DisplayView
+    private lateinit var root: FrameLayout
+    private var blackout: View? = null // Over everything while the screen is off.
+    private val dayNightClock = object : Runnable {
+        override fun run() {
+            followDayNight()
+            mapView.postDelayed(this, DAY_NIGHT_MILLIS)
+        }
+    }
     private lateinit var carIcon: CarIcon
     private var shownHeading = 0f // Eases towards [heading], for the icon.
     private var turning: ValueAnimator? = null
@@ -164,6 +176,7 @@ class MapActivity : Activity() {
         statusCluster = StatusCluster(this)
         setup = newSetup()
         apps = newApps()
+        displayPage = newDisplay()
         homeLayout = HomeLayout.load(this)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
@@ -176,7 +189,7 @@ class MapActivity : Activity() {
         }
         credits = listOf(credit, menu.footerText)
         if (creditGone) credits.forEach { it.visibility = View.GONE }
-        setContentView(FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
@@ -185,8 +198,10 @@ class MapActivity : Activity() {
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(setup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(apps, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(displayPage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
-        })
+        }
+        setContentView(root)
 
         layoutMapControls()
         rail.setOnApplyWindowInsetsListener { _, insets ->
@@ -237,8 +252,74 @@ class MapActivity : Activity() {
         },
     )
 
-    private fun newMenu() = MenuView(this, R.string.menu_title, menuItems(), R.string.map_credit) { showPage(Page.HOME) }
-        .apply { visibility = View.GONE }
+    private fun newMenu() = MenuView(
+        this, R.string.menu_title, menuItems(), R.string.map_credit,
+        onTitle = { showPage(Page.HOME) },
+        onDisplay = {
+            displayPage.open()
+            showPage(Page.DISPLAY)
+        },
+    ).apply { visibility = View.GONE }
+
+    private fun newDisplay() = DisplayView(
+        this,
+        leave = { showPage(Page.MENU) },
+        screenOff = ::screenOff,
+        setAuto = { on ->
+            Theme.chooseAuto(this, on)
+            val night = if (on) DayNight.isNight(this) else null
+            if (night != null) Theme.follow(this, night)
+            // Not while the row is still handling its tap. Setup's Day Mode row changes too.
+            mapView.post(::retheme)
+        },
+        setDay = { on ->
+            Theme.chooseDay(this, on)
+            mapView.post(::retheme)
+        },
+        snapshot = { ready -> map?.snapshot { ready(it) } },
+    ).apply { visibility = View.GONE }
+
+    /** A black cover with the backlight turned right down, until the screen is touched. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun screenOff() {
+        if (blackout != null) return
+        blackout = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            // Lifting the finger ends it, so the touch goes nowhere else.
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_UP) screenOn()
+                true
+            }
+        }
+        root.addView(blackout, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        window.attributes = window.attributes.apply { screenBrightness = 0f }
+    }
+
+    private fun screenOn() {
+        root.removeView(blackout ?: return)
+        blackout = null
+        window.attributes = window.attributes.apply {
+            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
+    /**
+     * Switches between day and night when Auto says so. Waits while Setup or Apps is open, as building
+     * them again would lose the user's place.
+     */
+    private fun followDayNight() {
+        DayNight.observe(this)
+        if (Theme.auto && page != Page.SETUP && page != Page.APPS) {
+            val night = DayNight.isNight(this)
+            if (night != null && Theme.follow(this, night)) retheme()
+        }
+        displayPage.refresh()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        followDayNight()
+    }
 
     private fun newHomeBar(): View =
         TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
@@ -248,7 +329,7 @@ class MapActivity : Activity() {
 
     private fun newApps() = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
-    /** Builds every view that has the theme's colours again. Only Setup, where it is chosen, is showing. */
+    /** Builds every view that has the theme's colours again. */
     private fun retheme() {
         val oldSetup = setup
         setup = newSetup()
@@ -257,6 +338,10 @@ class MapActivity : Activity() {
         menu = newMenu().also { replace(menu, it) }
         homeBar = newHomeBar().also { replace(homeBar, it) }
         apps = newApps().also { replace(apps, it) }
+        val oldDisplay = displayPage
+        displayPage = newDisplay()
+        replace(oldDisplay, displayPage)
+        displayPage.takeOver(oldDisplay)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
         credits = listOf(credits.first(), menu.footerText)
@@ -285,10 +370,13 @@ class MapActivity : Activity() {
     private fun showPage(next: Page) {
         if (next == Page.HOME) refreshHome()
         page = next
+        // Catches up on a change that waited for Setup or Apps to be left.
+        if (next != Page.SETUP && next != Page.APPS) mapView.post(::followDayNight)
+        displayPage.visibility = if (next == Page.DISPLAY) View.VISIBLE else View.GONE
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
-        val overTheMap = next == Page.MENU || next == Page.SETUP || next == Page.APPS
+        val overTheMap = next == Page.MENU || next == Page.SETUP || next == Page.APPS || next == Page.DISPLAY
         apps.visibility = if (next == Page.APPS) View.VISIBLE else View.GONE
         val noMap = overTheMap || (next == Page.HOME && homeLayout.navigation == null)
         mapControls.visibility = if (noMap) View.INVISIBLE else View.VISIBLE
@@ -306,7 +394,9 @@ class MapActivity : Activity() {
 
     @Deprecated("The replacement needs Android 13.")
     override fun onBackPressed() {
+        if (blackout != null) return screenOn()
         when (page) {
+            Page.DISPLAY -> if (!displayPage.stepBack()) showPage(Page.MENU)
             Page.SETUP -> setup.back()
             Page.APPS -> if (!apps.stepBack()) showPage(Page.MENU)
             Page.MENU -> showPage(Page.HOME)
@@ -646,6 +736,7 @@ class MapActivity : Activity() {
         val shown = Location(fix).apply { bearing = heading }
         lastFix = shown
         updateRail()
+        DayNight.remember(this, fix)
         location?.forceLocationUpdate(shown)
         turnCarTo(heading)
 
@@ -767,12 +858,14 @@ class MapActivity : Activity() {
         super.onResume()
         mapView.onResume()
         setup.refreshPermissions()
+        dayNightClock.run()
         if (page == Page.APPS) apps.refresh()
     }
 
     /** Pressing Home, when this is the home app, goes to the Home page, and from there to the Menu. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        screenOn()
         if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
         // Coming back from another app also lands here; that only ever shows Home.
         val inFront = intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0
@@ -780,6 +873,7 @@ class MapActivity : Activity() {
     }
 
     override fun onPause() {
+        mapView.removeCallbacks(dayNightClock)
         mapView.onPause()
         super.onPause()
     }
@@ -828,6 +922,7 @@ class MapActivity : Activity() {
         const val MAX_LATITUDE = 75.0
         const val TILE_DP = 512 // The width of the whole world at zoom 0.
         const val VIEW_MILLIS = 750
+        const val DAY_NIGHT_MILLIS = 30_000L
         const val TURN_MILLIS = 800L
         const val CAR_IMAGE = "car"
         const val BLANK_IMAGE = "car-blank"

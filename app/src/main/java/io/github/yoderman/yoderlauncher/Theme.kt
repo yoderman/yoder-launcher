@@ -163,10 +163,38 @@ enum class Theme(
         var dayMode = false
             private set
 
+        /** Day Mode switches by itself, and the screen's brightness with it. */
+        var auto = false
+            private set
+
         fun load(context: Context) {
             val saved = preferences(context).getString(KEY, null)
             current = entries.firstOrNull { it.name == saved } ?: BLUE
             dayMode = preferences(context).getBoolean(DAY, false)
+            auto = preferences(context).getBoolean(AUTO, false)
+        }
+
+        fun chooseAuto(context: Context, on: Boolean) {
+            auto = on
+            preferences(context).edit().putBoolean(AUTO, on).remove(APPLIED).apply()
+        }
+
+        /**
+         * Puts Auto's day or night into effect. Brightness goes to full by day and to nothing by night,
+         * once at each change, so that a level set by hand holds until the next one. Returns true if
+         * the colours changed.
+         */
+        fun follow(context: Context, night: Boolean): Boolean {
+            val preferences = preferences(context)
+            if (!preferences.contains(APPLIED) || preferences.getBoolean(APPLIED, false) != night) {
+                // Without the permission it stays unapplied, and is done once the permission is given.
+                if (Brightness.set(context, if (night) 0 else Brightness.STEPS)) {
+                    preferences.edit().putBoolean(APPLIED, night).apply()
+                }
+            }
+            if (dayMode == !night) return false
+            chooseDay(context, !night)
+            return true
         }
 
         fun choose(context: Context, theme: Theme) {
@@ -183,6 +211,8 @@ enum class Theme(
 
         private const val KEY = "theme"
         private const val DAY = "day"
+        private const val AUTO = "auto_day"
+        private const val APPLIED = "auto_night_applied"
     }
 }
 

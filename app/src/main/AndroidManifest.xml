@@ -15,7 +15,7 @@
     <!-- Setup > Wi-Fi. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <!-- Not used yet: brightness will need it. Asked for in Setup > Permissions. -->
+    <!-- For the screen's brightness. Asked for in Setup > Permissions. -->
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

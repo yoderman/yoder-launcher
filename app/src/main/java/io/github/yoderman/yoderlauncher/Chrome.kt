@@ -14,10 +14,12 @@ import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.MotionEvent
+import android.view.View
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.max
 import kotlin.math.min
@@ -155,4 +157,19 @@ class CardDrawable(private val u: Float) : Drawable() {
 
     @Deprecated("Required by Drawable")
     override fun getOpacity() = PixelFormat.OPAQUE
+}
+
+/** As in the reference: a marker at the left edge, lit when on, and the word. [u] is [ScreenMetrics.u]. */
+fun switchView(context: Context, u: Float, on: Boolean) = LinearLayout(context).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    setBackgroundColor(palette.veil(30))
+    val bar = View(context).apply { setBackgroundColor(if (on) palette.lit else palette.veil(70)) }
+    addView(bar, LinearLayout.LayoutParams((u * 3f).roundToInt(), LinearLayout.LayoutParams.MATCH_PARENT))
+    addView(AppText(context).apply {
+        setText(if (on) R.string.value_on else R.string.value_off)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5f)
+        setTextColor(palette.ink)
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 }
