@@ -170,7 +170,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         addView(customize, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         addView(full, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
         full.visibility = GONE
-        full.background = colors.panel()
+        full.background = palette.panel()
         full.isClickable = true // Touches must not fall through to the map.
         full.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
@@ -319,22 +319,22 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             }
             is Row.Pick -> {
                 val open = row === unrolled
-                if (open) setBackgroundColor(colors.accent(90))
+                if (open) setBackgroundColor(palette.accent(90))
                 addView(text(row.values[row.chosen], 5f))
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.ic_down)
-                    setColorFilter(colors.icon)
+                    setColorFilter(palette.icon)
                     if (open) rotation = 180f
                 }, LinearLayout.LayoutParams(px(5f), px(5f)).apply { marginStart = px(3f) })
                 setOnClickListener { unroll(if (open) null else row) }
             }
             is Row.Themes -> {
                 val open = row === unrolled
-                if (open) setBackgroundColor(colors.accent(90))
+                if (open) setBackgroundColor(palette.accent(90))
                 addView(swatch(Theme.current))
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.ic_down)
-                    setColorFilter(colors.icon)
+                    setColorFilter(palette.icon)
                     if (open) rotation = 180f
                 }, LinearLayout.LayoutParams(px(5f), px(5f)).apply { marginStart = px(3f) })
                 setOnClickListener { unroll(if (open) null else row) }
@@ -693,8 +693,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         val radio = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setStroke(px(0.5f).coerceAtLeast(1), colors.icon)
-                if (on) setColor(colors.accent)
+                setStroke(px(0.5f).coerceAtLeast(1), palette.icon)
+                if (on) setColor(palette.accent)
             }
         }
         addView(radio, LinearLayout.LayoutParams(px(4.4f), px(4.4f)).apply { marginEnd = px(3f) })
@@ -719,8 +719,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     // As in the reference: a marker at the left edge, lit when on, and the word.
     private fun switch(on: Boolean) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(colors.veil(30))
-        val bar = View(context).apply { setBackgroundColor(if (on) colors.lit else colors.veil(70)) }
+        setBackgroundColor(palette.veil(30))
+        val bar = View(context).apply { setBackgroundColor(if (on) palette.lit else palette.veil(70)) }
         addView(bar, LinearLayout.LayoutParams(px(3f), MATCH_PARENT))
         addView(text(if (on) R.string.value_on else R.string.value_off, 5f).apply {
             gravity = Gravity.CENTER
@@ -877,7 +877,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     private fun installScreen() = column().apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        setBackgroundColor(halfway(colors.panelTop, colors.panelBottom))
+        setBackgroundColor(halfway(palette.panelTop, palette.panelBottom))
         isClickable = true
         setPadding(px(4.6f), px(5f), px(4.6f), px(6f))
         addView(text(R.string.update_installing, 5f), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -897,15 +897,15 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         dismiss()
         val box = column().apply {
             background = GradientDrawable().apply {
-                setColor(faded(colors.popup, 240))
-                setStroke(1, colors.veil(140))
+                setColor(faded(palette.popup, 240))
+                setStroke(1, palette.veil(140))
             }
             setPadding(px(4f), px(4.4f), px(4f), px(3.2f))
             addView(text(message, 5f).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, 0, 0, px(1.2f)) })
             if (actions.isNotEmpty()) addView(buttons(*actions))
         }
         val shade = FrameLayout(context).apply {
-            setBackgroundColor(colors.dim)
+            setBackgroundColor(palette.dim)
             isClickable = true
             addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply {
                 leftMargin = px(4.5f)
@@ -933,7 +933,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     private fun page() = column().apply { setPadding(px(4.6f), px(3.2f), px(4.6f), px(3f)) }
 
     private fun rule() = View(context).apply {
-        setBackgroundColor(colors.rule)
+        setBackgroundColor(palette.rule)
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 1)
     }
 
@@ -942,7 +942,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     private fun text(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(colors.ink)
+        setTextColor(palette.ink)
     }
 
     private fun tableRow(label: String, current: String, new: String, size: Float) = LinearLayout(context).apply {
@@ -955,8 +955,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     private fun button(label: Int, primary: Boolean = false, action: () -> Unit) = text(label, 4.4f).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
-            setColor(if (primary) colors.primary else colors.veil(26))
-            setStroke(1, colors.veil(if (primary) 115 else 77))
+            setColor(if (primary) palette.primary else palette.veil(26))
+            setStroke(1, palette.veil(if (primary) 115 else 77))
         }
         isClickable = true
         setOnClickListener { action() }

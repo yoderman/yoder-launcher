@@ -38,7 +38,7 @@ class MenuView(
 
     init {
         require(items.size <= COLUMNS * ROWS) { "A menu holds at most ${COLUMNS * ROWS} items" }
-        setBackgroundColor(colors.scrim)
+        setBackgroundColor(palette.scrim)
         isClickable = true // Touches must not fall through to the map.
         val u = metrics.u
         val mu = metrics.menuUnit
@@ -68,7 +68,7 @@ class MenuView(
         foot.addView(footerText.apply {
             setText(footer)
             textSize = 10f
-            setTextColor(colors.veil(150))
+            setTextColor(palette.veil(150))
         }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
         foot.addView(displayButton(), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
         addView(foot, LayoutParams(blockWidth, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -81,18 +81,18 @@ class MenuView(
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         background = CardDrawable(metrics.u)
-        foreground = pressed(colors.veil(36), 0f)
+        foreground = pressed(palette.veil(36), 0f)
         setPadding(0, (mu * 2.4f).roundToInt(), 0, (mu * 2.6f).roundToInt())
         addView(ImageView(context).apply {
             setImageResource(item.icon)
-            setColorFilter(colors.icon)
+            setColorFilter(palette.icon)
         }, LinearLayout.LayoutParams(
             (mu * 12.5f).roundToInt(), 0, 1f,
         ))
         addView(AppText(context).apply {
             setText(item.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
-            setTextColor(colors.ink)
+            setTextColor(palette.ink)
             includeFontPadding = false
             gravity = Gravity.CENTER_HORIZONTAL // The label is as wide as the tile.
         })
@@ -105,11 +105,11 @@ class MenuView(
         val mu = metrics.menuUnit
         setText(R.string.menu_display)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
-        setTextColor(colors.icon)
+        setTextColor(palette.icon)
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL
         val icon = context.getDrawable(R.drawable.ic_display)!!.mutate()
-        icon.setTint(colors.icon)
+        icon.setTint(palette.icon)
         val size = (mu * 4.4f).roundToInt()
         icon.setBounds(0, 0, size, size)
         setCompoundDrawables(icon, null, null, null)
@@ -117,7 +117,7 @@ class MenuView(
         setPadding((mu * 4.4f).roundToInt(), (mu * 1.8f).roundToInt(), (mu * 4.4f).roundToInt(), (mu * 1.8f).roundToInt())
         background = GradientDrawable().apply {
             cornerRadius = mu * 10
-            setColor(faded(colors.pill, 219))
+            setColor(faded(palette.pill, 219))
         }
         foreground = pressed(Color.argb(90, 200, 208, 232), mu * 10)
         isClickable = true

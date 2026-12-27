@@ -68,7 +68,7 @@ private fun dayPalette(accent: Int, lit: Int, list: Int, selected: Int, cardBott
 )
 
 /** The colours to build views with: the chosen theme's, by night or by day. */
-val colors get() = if (Theme.dayMode) Theme.current.day else Theme.current.night
+val palette get() = if (Theme.dayMode) Theme.current.day else Theme.current.night
 
 /**
  * The launcher's colour themes and the day mode, chosen in Setup. The map looks the same in all of

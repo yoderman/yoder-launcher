@@ -40,7 +40,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     private val down = arrow(up = false)
 
     init {
-        setBackgroundColor(colors.list)
+        setBackgroundColor(palette.list)
         isClickable = true
         setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
@@ -114,15 +114,15 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
     private fun mark(index: Int, on: Boolean) = mark(strip.getChildAt(index) as LinearLayout, on)
 
     private fun mark(row: LinearLayout, on: Boolean) {
-        row.setBackgroundColor(if (on) colors.selected else Color.TRANSPARENT)
-        (row.getChildAt(0) as ImageView).setColorFilter(if (on) colors.onSelected else colors.icon)
-        (row.getChildAt(1) as TextView).setTextColor(if (on) colors.onSelected else colors.ink)
+        row.setBackgroundColor(if (on) palette.selected else Color.TRANSPARENT)
+        (row.getChildAt(0) as ImageView).setColorFilter(if (on) palette.onSelected else palette.icon)
+        (row.getChildAt(1) as TextView).setTextColor(if (on) palette.onSelected else palette.ink)
     }
 
     private fun arrow(up: Boolean) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
-        setColorFilter(colors.icon)
-        setBackgroundColor(colors.list) // Hides the rows passing underneath.
+        setColorFilter(palette.icon)
+        setBackgroundColor(palette.list) // Hides the rows passing underneath.
         if (up) rotation = 180f
         val pad = (u * 3.8f).roundToInt()
         setPadding(0, pad, 0, pad)

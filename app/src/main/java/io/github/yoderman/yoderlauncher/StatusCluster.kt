@@ -57,7 +57,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
             background = if (value) pill else null
             setPadding(overhang, (u * 0.6f).roundToInt(), overhang, (u * 0.6f).roundToInt())
             // White on the pill; on a title bar, whatever stands out from it.
-            tint(if (value) Color.rgb(244, 244, 246) else colors.barInk)
+            tint(if (value) Color.rgb(244, 244, 246) else palette.barInk)
         }
 
     private fun tint(ink: Int) {

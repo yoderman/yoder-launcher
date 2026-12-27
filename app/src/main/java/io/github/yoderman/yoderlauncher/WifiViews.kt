@@ -20,9 +20,9 @@ import kotlin.math.roundToInt
 
 // The Wi-Fi pages that take the whole width: the network list, the keyboard and the connecting screen.
 
-private val INK get() = colors.ink
-private val ACCENT get() = colors.lit
-private val LINE get() = colors.rule
+private val INK get() = palette.ink
+private val ACCENT get() = palette.lit
+private val LINE get() = palette.rule
 
 private fun Context.label(text: String, size: Float, u: Float) = AppText(this).apply {
     this.text = text
@@ -32,11 +32,11 @@ private fun Context.label(text: String, size: Float, u: Float) = AppText(this).a
 
 private fun face(fill: Int, edge: Int = 66) = GradientDrawable().apply {
     setColor(fill)
-    setStroke(1, colors.veil(edge))
+    setStroke(1, palette.veil(edge))
 }
 
-private val PLAIN get() = colors.veil(28)
-private val PRIMARY get() = colors.primary
+private val PLAIN get() = palette.veil(28)
+private val PRIMARY get() = palette.primary
 
 /**
  * The networks in range, four rows to a screen, with a scrollbar under the back button and two
@@ -112,7 +112,7 @@ class NetworkList(
         addView(name, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(ImageView(context).apply {
             if (network.security != Security.OPEN) setImageResource(R.drawable.ic_lock)
-            setColorFilter(colors.icon)
+            setColorFilter(palette.icon)
         }, LayoutParams(px(4.7f), px(4.7f)).apply { marginEnd = px(3f) })
         addView(Signal(context, network.level), LayoutParams(px(6.7f), px(6.7f)))
         setOnClickListener { onPick(network) }
@@ -137,7 +137,7 @@ class NetworkList(
     @SuppressLint("ViewConstructor")
     private class Signal(context: Context, private val level: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colors.icon
+            color = palette.icon
             strokeCap = Paint.Cap.ROUND
         }
 
@@ -179,7 +179,7 @@ class Keyboard(
 
     private val entry = context.label("", 4.5f, u).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = face(colors.field, 102)
+        background = face(palette.field, 102)
         setPadding(px(2.7f), 0, px(2.7f), 0)
         setSingleLine()
     }
@@ -201,7 +201,7 @@ class Keyboard(
             addView(rightKey, LayoutParams(px(11f), MATCH_PARENT).apply { marginStart = px(0.7f) })
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_back)
-                setBackgroundColor(colors.button)
+                setBackgroundColor(palette.button)
                 setPadding(0, px(0.5f), 0, px(0.5f))
                 setOnClickListener { onBack() }
             }, LayoutParams(px(15f), MATCH_PARENT).apply { marginStart = px(0.7f) })
@@ -289,7 +289,7 @@ class Keyboard(
             cursor == typed.length -> shown
             else -> shown.substring(0, cursor) + "|" + shown.substring(cursor)
         }
-        entry.setTextColor(if (typed.isEmpty()) colors.hint else INK)
+        entry.setTextColor(if (typed.isEmpty()) palette.hint else INK)
         eraseKey.alpha = if (cursor > 0) 1f else DIM
         leftKey.alpha = if (cursor > 0) 1f else DIM
         rightKey.alpha = if (cursor < typed.length) 1f else DIM
@@ -351,7 +351,7 @@ class Connecting(context: Context, name: String, onCancel: () -> Unit) : FrameLa
         dots.invalidate()
         addView(context.label(context.getString(R.string.wifi_success), 5.3f, u).apply {
             gravity = Gravity.CENTER
-            background = face(faded(colors.popup, 240), 102)
+            background = face(faded(palette.popup, 240), 102)
             isClickable = true
         }, LayoutParams(MATCH_PARENT, px(16.6f), Gravity.TOP).apply { topMargin = px(25f) })
     }
@@ -362,10 +362,10 @@ class Connecting(context: Context, name: String, onCancel: () -> Unit) : FrameLa
     private class Dots(context: Context) : View(context) {
         var lit = 0
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colors.icon
+            color = palette.icon
             strokeCap = Paint.Cap.ROUND
         }
-        private val network = context.getDrawable(R.drawable.ic_wifi)!!.mutate().apply { setTint(colors.icon) }
+        private val network = context.getDrawable(R.drawable.ic_wifi)!!.mutate().apply { setTint(palette.icon) }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()

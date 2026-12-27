@@ -43,7 +43,7 @@ class SplitView(
 
     init {
         orientation = HORIZONTAL
-        background = colors.panel()
+        background = palette.panel()
         isClickable = true // Touches must not fall through to the map.
 
         list = CategoryList(context, categories, onSelect)
@@ -162,18 +162,18 @@ class SplitView(
             val x = width / 2f
             button(canvas, x, rowHeight / 2f, up = true, enabled = scroll.scrollY > 0)
             button(canvas, x, height - rowHeight / 2f, up = false, enabled = scroll.scrollY < overflow)
-            paint.color = colors.accent(110)
+            paint.color = palette.accent(110)
             canvas.drawRect(x - u * 0.2f, trackTop, x + u * 0.2f, trackTop + trackLength, paint)
-            paint.color = colors.lit
+            paint.color = palette.lit
             val top = thumbTop(overflow)
             canvas.drawRoundRect(x - u, top, x + u, top + thumbLength(overflow), u, u, paint)
         }
 
         // A circle holding a double chevron.
         private fun button(canvas: Canvas, x: Float, y: Float, up: Boolean, enabled: Boolean) {
-            paint.color = colors.accent(if (colors.day) (if (enabled) 255 else 90) else if (enabled) 130 else 50)
+            paint.color = palette.accent(if (palette.day) (if (enabled) 255 else 90) else if (enabled) 130 else 50)
             canvas.drawCircle(x, y, u * 4.4f, paint)
-            paint.color = Color.argb(if (enabled) 255 else if (colors.day) 190 else 90, 255, 255, 255)
+            paint.color = Color.argb(if (enabled) 255 else if (palette.day) 190 else 90, 255, 255, 255)
             paint.strokeWidth = u * 0.6f
             val half = u * 1.6f
             val rise = if (up) u * 1.3f else -u * 1.3f
@@ -202,7 +202,7 @@ class EdgeColumn(context: Context, onBack: () -> Unit) : LinearLayout(context) {
         gravity = Gravity.CENTER_HORIZONTAL
         val button = ImageView(context).apply {
             setImageResource(R.drawable.ic_back)
-            setBackgroundColor(colors.button)
+            setBackgroundColor(palette.button)
             val pad = (u * 0.5f).roundToInt()
             setPadding(pad, pad, pad, pad)
         }

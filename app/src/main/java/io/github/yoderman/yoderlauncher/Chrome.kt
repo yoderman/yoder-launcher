@@ -78,13 +78,13 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
 
     init {
         val metrics = ScreenMetrics(context)
-        setBackgroundColor(colors.bar)
+        setBackgroundColor(palette.bar)
         padClearOfCutout(0, metrics.sidePadding)
         addView(AppText(context, medium = true).apply {
             label = this
             setText(title)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.u * 6.9f)
-            setTextColor(colors.title)
+            setTextColor(palette.title)
             includeFontPadding = false
             // The touch target is the bar's full height and a little wider than the word.
             gravity = Gravity.CENTER_VERTICAL
@@ -107,7 +107,7 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
 
 /** A menu tile's face: a dark gradient in the theme's colour, a glow and halftone dots rising from the bottom, a fine border. */
 class CardDrawable(private val u: Float) : Drawable() {
-    private val theme = colors
+    private val theme = palette
     private val fill = Paint()
     private val glow = Paint()
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.dot }

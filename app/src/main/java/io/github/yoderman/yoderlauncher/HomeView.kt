@@ -170,7 +170,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
 
             // A darker backing, so the map behind the cards' half doesn't compete with them.
             val cell = FrameLayout(context).apply {
-                setBackgroundColor(colors.backing)
+                setBackgroundColor(palette.backing)
                 isClickable = true
                 setPadding(gap, above, gap, below)
                 addView(card(widget, narrow = right - x < u * 70), LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -189,7 +189,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
         }
         // The line between the columns. Beside the map it sits wholly on the cards' side, where the map's button
         // strip, which is drawn over Home, can't cover it.
-        val line = View(context).apply { setBackgroundColor(colors.veil(97)) }
+        val line = View(context).apply { setBackgroundColor(palette.veil(97)) }
         val thick = (u * 0.25f).roundToInt().coerceAtLeast(1)
         val centre = layout.split.divider(metrics.width)
         val start = when (layout.navigation) {
@@ -215,7 +215,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
             Widget.CLOCK -> {
                 val time = TextClock(context).apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
-                    setTextColor(colors.ink)
+                    setTextColor(palette.ink)
                     includeFontPadding = false
                     typeface = resources.getFont(R.font.yoder_sans_regular)
                 }
@@ -242,13 +242,13 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
     private fun text(label: Int, size: Float) = AppText(context).apply {
         setText(label)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(colors.ink)
+        setTextColor(palette.ink)
         includeFontPadding = false
     }
 
     private fun icon(image: Int, size: Float) = ImageView(context).apply {
         setImageResource(image)
-        setColorFilter(colors.icon)
+        setColorFilter(palette.icon)
         layoutParams = LinearLayout.LayoutParams((u * size).roundToInt(), (u * size).roundToInt())
     }
 
