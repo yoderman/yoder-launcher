@@ -14,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.roundToInt
 
 /** One tile. To change the menu, edit the list of these; a tile without an [open] action does nothing. */
@@ -35,7 +34,7 @@ class MenuView(
     private val metrics = ScreenMetrics(context)
 
     /** The small print, for whoever takes it away again. */
-    val footerText = TextView(context)
+    val footerText = AppText(context)
 
     init {
         require(items.size <= COLUMNS * ROWS) { "A menu holds at most ${COLUMNS * ROWS} items" }
@@ -87,7 +86,7 @@ class MenuView(
         addView(ImageView(context).apply { setImageResource(item.icon) }, LinearLayout.LayoutParams(
             (mu * 12.5f).roundToInt(), 0, 1f,
         ))
-        addView(TextView(context).apply {
+        addView(AppText(context).apply {
             setText(item.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
             setTextColor(INK)
@@ -99,7 +98,7 @@ class MenuView(
     }
 
     // Shown because the reference has it; it does nothing yet.
-    private fun displayButton() = TextView(context).apply {
+    private fun displayButton() = AppText(context).apply {
         val mu = metrics.menuUnit
         setText(R.string.menu_display)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)

@@ -676,7 +676,7 @@ class MapActivity : Activity() {
         status.visibility = View.VISIBLE
     }
 
-    private fun overlayLabel(label: String) = TextView(this).apply {
+    private fun overlayLabel(label: String) = AppText(this).apply {
         text = label
         textSize = 12f
         setTextColor(Color.BLACK)

@@ -65,7 +65,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
             format24Hour = "H:mm"
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 8.5f)
             setTextColor(Color.rgb(244, 244, 246))
-            fontFeatureSettings = "tnum"
+            typeface = resources.getFont(R.font.yoder_sans_regular) // Its digits are all one width.
             includeFontPadding = false
         })
         val size = (u * 4.4f).roundToInt()

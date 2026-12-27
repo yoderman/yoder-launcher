@@ -1,1 +1,1 @@
-Fixes the car's centring on Home with the 70% map. Each home screen layout now remembers its own widget arrangement.
+The app and map now use the Yoder Sans font.

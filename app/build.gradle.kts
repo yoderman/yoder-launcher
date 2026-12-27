@@ -76,12 +76,15 @@ dependencies {
 
 /**
  * Gathers the map made by ci/make-map.sh and downloads the map fonts. Both are too big to keep in git.
+ * The map's text is Yoder Sans: the ranges it has characters in are in git (see ci/make-glyphs.js),
+ * and every other range is Open Sans under the same name.
  */
 abstract class FetchMapData : DefaultTask() {
     @get:Input abstract val url: Property<String>
     @get:Input abstract val sha256: Property<String>
     @get:InputFile abstract val tiles: RegularFileProperty
     @get:InputFile abstract val license: RegularFileProperty
+    @get:InputDirectory abstract val glyphs: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @get:Inject abstract val files: FileSystemOperations
@@ -113,12 +116,19 @@ abstract class FetchMapData : DefaultTask() {
             into(outputDir)
         }
         zip.delete()
+        for ((open, ours) in listOf("Regular" to "Regular", "Bold" to "Strong", "Italic" to "Oblique")) {
+            val dir = outputDir.get().asFile.resolve("fonts/Yoder Sans $ours")
+            check(outputDir.get().asFile.resolve("fonts/Open Sans $open").renameTo(dir)) { "No Open Sans $open" }
+            // These come from the app's own assets instead.
+            glyphs.get().asFile.resolve("Yoder Sans $ours").list()!!.forEach { dir.resolve(it).delete() }
+        }
     }
 }
 
 val fetchMapData = tasks.register<FetchMapData>("fetchMapData") {
     tiles.set(rootProject.layout.projectDirectory.file("map-data/colorado-springs.mbtiles"))
     license.set(rootProject.layout.projectDirectory.file("LICENSE"))
+    glyphs.set(layout.projectDirectory.dir("src/main/assets/fonts"))
     url.set("https://github.com/maptiler/tileserver-gl/releases/download/v1.3.0/test_data.zip")
     sha256.set("5aab7976fbedac04122975b34c8bf420fd4947e4503b14e262653694ea611ec0")
 }

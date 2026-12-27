@@ -113,5 +113,5 @@
     <string name="about_license">License</string>
     <string name="about_notices">Open Source Notices</string>
     <string name="about_own">Copyright © 2026 Yoder Launcher authors.\nFree software under the GNU General Public License, version 3. It comes with no warranty.\nSource code: github.com/yoderman/yoder-launcher</string>
-    <string name="about_credits">Map data © OpenStreetMap contributors (ODbL)\nMap tiles schema © OpenMapTiles (CC-BY 4.0)\nMap features from Natural Earth (public domain)\nMap style: OSM Bright © OpenMapTiles contributors and Mapbox (BSD, CC-BY 4.0)\nMap font: Open Sans (Apache 2.0)\nMap renderer: MapLibre Native (BSD)\nLibraries: MapLibre gestures (BSD), GeoJSON and Turf (MIT), Kotlin, AndroidX, OkHttp, Okio, Gson and Timber (Apache 2.0)</string>
+    <string name="about_credits">Map data © OpenStreetMap contributors (ODbL)\nMap tiles schema © OpenMapTiles (CC-BY 4.0)\nMap features from Natural Earth (public domain)\nMap style: OSM Bright © OpenMapTiles contributors and Mapbox (BSD, CC-BY 4.0)\nFont: Yoder Sans (SIL OFL 1.1), based on Noto Sans; on the map, Open Sans (Apache 2.0) for other characters\nMap renderer: MapLibre Native (BSD)\nLibraries: MapLibre gestures (BSD), GeoJSON and Turf (MIT), Kotlin, AndroidX, OkHttp, Okio, Gson and Timber (Apache 2.0)</string>
 </resources>
