@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Yoder Launcher</string>
-    <string name="map_credit">© OpenMapTiles © OpenStreetMap contributors</string>
+    <string name="app_name" translatable="false">Yoder Launcher</string>
+    <string name="map_credit" translatable="false">© OpenMapTiles © OpenStreetMap contributors</string>
     <string name="preparing">Preparing map…</string>
     <string name="fps">%1$d fps, lowest %2$d</string>
     <string name="load_failed">Map failed to load: %1$s</string>
@@ -34,11 +34,11 @@
     <string name="level_mid">Mid</string>
     <string name="level_low">Low</string>
     <string name="level_off">Off</string>
-    <string name="source_am">AM</string>
-    <string name="source_fm">FM</string>
-    <string name="source_bluetooth">Bluetooth</string>
-    <string name="source_usb">USB</string>
-    <string name="source_android_auto">Android Auto</string>
+    <string name="source_am" translatable="false">AM</string>
+    <string name="source_fm" translatable="false">FM</string>
+    <string name="source_bluetooth" translatable="false">Bluetooth</string>
+    <string name="source_usb" translatable="false">USB</string>
+    <string name="source_android_auto" translatable="false">Android Auto</string>
     <string name="radio_title">Radio</string>
     <string name="radio_presets">Presets</string>
     <string name="radio_stations">Station List</string>
@@ -66,7 +66,7 @@
     <string name="customize_layout_question">Which home screen layout would you like to use?</string>
     <string name="customize_area">Select the home screen area you want to display.</string>
     <string name="customize_chosen">: %1$s</string>
-    <string name="widget_weather_temperature">--°</string>
+    <string name="widget_weather_temperature" translatable="false">--°</string>
     <string name="widget_weather_note">Not connected yet</string>
     <string name="setup_general">General</string>
     <string name="software_update">Software Update</string>
@@ -109,9 +109,9 @@
     <string name="update_failed">The update didn\'t install.</string>
     <string name="update_failed_because">The update didn\'t install.\n%1$s</string>
     <string name="update_drive_removed">The USB drive was removed.</string>
-    <string name="setup_bluetooth">Bluetooth</string>
+    <string name="setup_bluetooth" translatable="false">Bluetooth</string>
     <string name="setup_navigation">Navigation</string>
-    <string name="setup_wifi">Wi-Fi</string>
+    <string name="setup_wifi" translatable="false">Wi-Fi</string>
     <string name="row_clock">Clock</string>
     <string name="row_language">Language</string>
     <string name="row_customize_home">Customize Home Screen</string>
@@ -122,11 +122,11 @@
     <string name="display_adjust">Adjust Brightness</string>
     <string name="brightness_title">Brightness</string>
     <string name="display_general">Display (General)</string>
-    <string name="preview_previous">◀</string>
-    <string name="preview_next">▶</string>
+    <string name="preview_previous" translatable="false">◀</string>
+    <string name="preview_next" translatable="false">▶</string>
     <string name="brightness_refused">Tap here to allow Modify system settings</string>
-    <string name="brightness_down">−</string>
-    <string name="brightness_up">+</string>
+    <string name="brightness_down" translatable="false">−</string>
+    <string name="brightness_up" translatable="false">+</string>
     <string name="ok">OK</string>
     <string name="display_readout">Testing: %1$s · Android night mode %2$s · brightness %3$d of 10</string>
     <string name="readout_unit">following the unit</string>
@@ -161,9 +161,9 @@
     <string name="permission_notifications">Notification access</string>
     <string name="value_on">On</string>
     <string name="value_off">Off</string>
-    <string name="value_english">English</string>
-    <string name="value_french">Français</string>
-    <string name="value_spanish">Español</string>
+    <string name="value_english" translatable="false">English</string>
+    <string name="value_french" translatable="false">Français</string>
+    <string name="value_spanish" translatable="false">Español</string>
     <string name="row_theme_both">Theme</string>
     <string name="row_day_night">Day/Night</string>
     <string name="row_texture">Texture</string>
@@ -179,15 +179,15 @@
     <string name="value_red">Red</string>
     <string name="value_green">Green</string>
     <string name="value_monochrome">Monochrome</string>
-    <string name="value_kml">km/L</string>
-    <string name="value_l100">L/100km</string>
+    <string name="value_kml" translatable="false">km/L</string>
+    <string name="value_l100" translatable="false">L/100km</string>
     <string name="value_mpg_us">MPG (US)</string>
     <string name="value_mpg_imperial">MPG (Imperial)</string>
     <string name="value_celsius">Celsius</string>
     <string name="value_fahrenheit">Fahrenheit</string>
-    <string name="value_qwerty">QWERTY</string>
-    <string name="value_qwertz">QWERTZ</string>
-    <string name="value_abc">ABC</string>
+    <string name="value_qwerty" translatable="false">QWERTY</string>
+    <string name="value_qwertz" translatable="false">QWERTZ</string>
+    <string name="value_abc" translatable="false">ABC</string>
     <string name="row_software_info">Software Information</string>
     <string name="about_license">License</string>
     <string name="about_notices">Open Source Notices</string>
@@ -229,10 +229,32 @@
     <string name="wifi_saved_elsewhere">Forget this network in Android settings.</string>
     <string name="wifi_location_off">Turn on Location in Android settings to see networks.</string>
     <string name="wifi_security_none">None</string>
-    <string name="wifi_security_wep">WEP</string>
-    <string name="wifi_security_wpa">WPA</string>
-    <string name="wifi_security_wpa2">WPA2</string>
+    <string name="wifi_security_wep" translatable="false">WEP</string>
+    <string name="wifi_security_wpa" translatable="false">WPA</string>
+    <string name="wifi_security_wpa2" translatable="false">WPA2</string>
     <string name="wifi_security_enterprise">Enterprise</string>
-    <string name="wifi_band_2">2.4 GHz</string>
-    <string name="wifi_band_5">5 GHz</string>
+    <string name="wifi_band_2" translatable="false">2.4 GHz</string>
+    <string name="wifi_band_5" translatable="false">5 GHz</string>
+    <string name="row_time_zone">Time Zone</string>
+    <string name="row_daylight">Daylight Saving Time</string>
+    <string name="row_auto_time">Auto Adjust by GPS</string>
+    <string name="row_hour_24">24-Hour Time Format</string>
+    <string name="zone_eastern">Eastern</string>
+    <string name="zone_central">Central</string>
+    <string name="zone_mountain">Mountain</string>
+    <string name="zone_arizona">Arizona</string>
+    <string name="zone_pacific">Pacific</string>
+    <string name="zone_alaska">Alaska</string>
+    <string name="zone_hawaii">Hawaii</string>
+    <string name="zone_atlantic">Atlantic</string>
+    <string-array name="compass">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
 </resources>

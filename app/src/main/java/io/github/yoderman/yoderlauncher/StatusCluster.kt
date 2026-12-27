@@ -60,6 +60,9 @@ class StatusCluster(context: Context) : LinearLayout(context) {
             tint(if (value) Color.rgb(244, 244, 246) else palette.barInk)
         }
 
+    /** Reads the Clock page's choices again. */
+    fun applyClock() = General.apply(clock, "h:mm", "H:mm")
+
     private fun tint(ink: Int) {
         clock.setTextColor(ink)
         paint.color = ink
@@ -72,8 +75,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(clock.apply {
-            format12Hour = "h:mm"
-            format24Hour = "H:mm"
+            General.apply(this, "h:mm", "H:mm")
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 8.5f)
             typeface = resources.getFont(R.font.yoder_sans_regular) // Its digits are all one width.
             includeFontPadding = false

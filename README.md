@@ -27,6 +27,13 @@ A newer APK installs over the old one, keeping its data.
 - Map style: [OSM Bright](https://github.com/openmaptiles/osm-bright-gl-style), in
   `app/src/main/assets/bright`
 
+## Setup
+
+**Setup > General** keeps its choices. **Clock** sets the time zone and 24-hour format of Yoder's own clocks (Android
+keeps the unit's time). **Language** is English, French or Spanish. **Beep** (off to begin with) beeps on each tap,
+**Animation** turns off sliding menus and gliding map views, and **Keyboard Layout** applies to the Wi-Fi keyboard.
+The units of measurement and temperature are remembered but not used yet.
+
 ## Updating
 
 In the app, **Menu > Setup > General > Software Update** checks the releases of this repository and of

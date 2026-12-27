@@ -43,7 +43,7 @@ class Pager(
         }
         pages.forEachIndexed { index, view ->
             view.animate().translationX((index - page) * width.toFloat())
-                .setDuration(SLIDE_MILLIS).setInterpolator(DecelerateInterpolator())
+                .setDuration(if (General.animation(context)) SLIDE_MILLIS else 0).setInterpolator(DecelerateInterpolator())
         }
     }
 

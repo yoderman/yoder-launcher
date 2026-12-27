@@ -205,7 +205,7 @@ object NowPlaying {
             keys.firstNotNullOfOrNull { key -> metadata?.getText(key)?.toString()?.takeIf { it.isNotBlank() } }.orEmpty()
         val (label, icon) = app(session.controller.packageName)
         // What matters is what is on the phone, not the name of the app that carries it.
-        val name = if (isProjection(session)) context?.getString(R.string.source_android_auto) ?: label else label
+        val name = if (isProjection(session)) context?.let { General.localized(it).getString(R.string.source_android_auto) } ?: label else label
         // A player that lists no actions at all is taken to have them all.
         fun can(action: Long) = state.actions == 0L || state.actions and action != 0L
         var title = words(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE)

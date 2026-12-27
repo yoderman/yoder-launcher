@@ -146,8 +146,12 @@ class SplitView(
                     if (grab == null) {
                         // A screenful, in whole rows.
                         val page = (scroll.height / rowHeight).coerceAtLeast(1) * rowHeight
-                        if (event.y < trackTop) scroll.smoothScrollBy(0, -page)
-                        if (event.y > height - rowHeight) scroll.smoothScrollBy(0, page)
+                        val by = when {
+                            event.y < trackTop -> -page
+                            event.y > height - rowHeight -> page
+                            else -> 0
+                        }
+                        if (General.animation(context)) scroll.smoothScrollBy(0, by) else scroll.scrollBy(0, by)
                     }
                     grab = null
                 }

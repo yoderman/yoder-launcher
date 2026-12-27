@@ -221,10 +221,11 @@ class Keyboard(
             keys.addView(line("?@[\\]^_`{", 0.5f))
             keys.addView(line("|}~", 3.5f))
         } else {
+            val (top, middle, bottom) = LAYOUTS[General.keyboard(context)]
             keys.addView(line("1234567890"))
-            keys.addView(line(cased("QWERTYUIOP")))
-            keys.addView(line(cased("ASDFGHJKL"), 0.5f))
-            keys.addView(line(cased("ZXCVBNM-"), before = key("⇩") {
+            keys.addView(line(cased(top)))
+            keys.addView(line(cased(middle), 0.5f))
+            keys.addView(line(cased(bottom), before = key("⇩") {
                 capitals = !capitals
                 layKeys()
             }.apply { if (!capitals) background = face(PRIMARY) }, after = 1f))
@@ -311,6 +312,13 @@ class Keyboard(
     private companion object {
         const val DIM = 0.4f
         const val MOST = 64
+
+        /** The letters of each row, for Setup's QWERTY, QWERTZ and ABC. */
+        val LAYOUTS = listOf(
+            Triple("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM-"),
+            Triple("QWERTZUIOP", "ASDFGHJKL", "YXCVBNM-"),
+            Triple("ABCDEFGHIJ", "KLMNOPQRS", "TUVWXYZ-"),
+        )
     }
 }
 

@@ -220,6 +220,7 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
                     setTextColor(palette.ink)
                     includeFontPadding = false
                     typeface = resources.getFont(R.font.yoder_sans_regular)
+                    General.apply(this, "h:mm a", "H:mm")
                 }
                 addView(centred(time), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             }

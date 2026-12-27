@@ -4,6 +4,7 @@ import android.Manifest
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.PackageManager
@@ -112,6 +113,17 @@ class MapActivity : Activity() {
     private var drawnHeading = Float.NaN
     private var drawnTilt = Float.NaN
 
+    private val beeper = Beeper(this)
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(General.localized(base))
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(event)
+        // After the views, so that the tap turning Beep on is heard.
+        beeper.onTouch(event)
+        return handled
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MapLibre.getInstance(this)
@@ -208,6 +220,11 @@ class MapActivity : Activity() {
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         }
         setContentView(root)
+        // Changing the language builds the screen again, from Setup.
+        if (savedInstanceState?.getBoolean(IN_SETUP) == true) {
+            setup.reset()
+            showPage(Page.SETUP)
+        }
 
         layoutMapControls()
         rail.setOnApplyWindowInsetsListener { _, insets ->
@@ -226,7 +243,8 @@ class MapActivity : Activity() {
         checkForUpdatesAtStart()
         thread(name = "map-data") {
             try {
-                MapStore.cleanUp(this)
+                // Not under a download, as when the screen is built again for another language.
+                if (MapUpdate.percent == null) MapStore.cleanUp(this)
                 File(filesDir, "colorado-springs.mbtiles").delete() // Came with earlier versions.
                 val style = loadStyle()
                 runOnUiThread { if (!isDestroyed) showMap(style) }
@@ -358,6 +376,7 @@ class MapActivity : Activity() {
         displayPage.takeOver(oldDisplay)
         home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
+        statusCluster.applyClock()
         credits = listOf(credits.first(), menu.footerText)
         if (creditGone) menu.footerText.visibility = View.GONE
         showPage(page)
@@ -686,19 +705,22 @@ class MapActivity : Activity() {
             .bearing(if (chosen == ViewMode.NORTH_2D) 0.0 else heading.toDouble())
             .padding(left.toDouble(), top, right.toDouble(), 0.0)
         lastFix?.let { camera.target(LatLng(it.latitude, it.longitude)) }
-        map.animateCamera(
-            CameraUpdateFactory.newCameraPosition(camera.build()),
-            VIEW_MILLIS,
-            object : MapLibreMap.CancelableCallback {
-                override fun onFinish() {
-                    if (chosen != mode || moved || shownPage != page) return
-                    place(top)
-                    component.cameraMode = chosen.camera
-                }
+        val update = CameraUpdateFactory.newCameraPosition(camera.build())
+        val arrive = object : MapLibreMap.CancelableCallback {
+            override fun onFinish() {
+                if (chosen != mode || moved || shownPage != page) return
+                place(top)
+                component.cameraMode = chosen.camera
+            }
 
-                override fun onCancel() {}
-            },
-        )
+            override fun onCancel() {}
+        }
+        if (General.animation(this)) {
+            map.animateCamera(update, VIEW_MILLIS, arrive)
+        } else {
+            map.moveCamera(update)
+            arrive.onFinish()
+        }
     }
 
     /** The view button: back to the current view after the map was moved, otherwise on to the next one. */
@@ -713,12 +735,14 @@ class MapActivity : Activity() {
     private fun zoom(steps: Double) {
         val map = map ?: return
         stopFollowing()
-        map.animateCamera(CameraUpdateFactory.zoomBy(steps), ZOOM_MILLIS)
+        val update = CameraUpdateFactory.zoomBy(steps)
+        if (General.animation(this)) map.animateCamera(update, ZOOM_MILLIS) else map.moveCamera(update)
     }
 
     private fun updateRail() {
         val facing = if (mode == ViewMode.NORTH_2D) 0f else heading
-        val direction = COMPASS[(facing / 45f).roundToInt().mod(COMPASS.size)]
+        val compass = resources.getStringArray(R.array.compass)
+        val direction = compass[(facing / 45f).roundToInt().mod(compass.size)]
         when {
             moved -> rail.show(null, R.drawable.ic_recenter, "")
             mode == ViewMode.NORTH_2D -> rail.show(null, R.drawable.ic_north, direction)
@@ -963,6 +987,7 @@ class MapActivity : Activity() {
     override fun onDestroy() {
         stopWatchingNetwork()
         turning?.cancel()
+        beeper.release()
         map = null // Nothing redraws the car from here on.
         mapView.onDestroy()
         super.onDestroy()
@@ -971,6 +996,7 @@ class MapActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         mapView.onSaveInstanceState(outState)
+        outState.putBoolean(IN_SETUP, page == Page.SETUP)
     }
 
     override fun onLowMemory() {
@@ -990,8 +1016,8 @@ class MapActivity : Activity() {
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 15.0
         const val PREF_MODE = "view"
+        const val IN_SETUP = "in_setup"
         const val ZOOM_MILLIS = 250
-        val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         const val AHEAD_SHARE = 0.4
         const val OUTLINE_MAX_ZOOM = 4.0
         const val MAX_ZOOM = 20.0
