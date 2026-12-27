@@ -1,0 +1,62 @@
+package io.github.yoderman.yoderlauncher
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+
+/** Android Auto, by way of the Open Headunit app. */
+object Projection {
+    private const val CONNECT = "com.andrerinas.openheadunit.ACTION_CONNECT"
+
+    /** USB vendor numbers of the makers of Android phones. */
+    private val PHONE_MAKERS = setOf(
+        0x18D1, // Google, and any phone once Android Auto has taken it over.
+        0x04E8, // Samsung
+        0x22B8, // Motorola
+        0x1004, // LG
+        0x2A70, // OnePlus
+        0x2717, // Xiaomi
+        0x0FCE, // Sony
+        0x0BB4, // HTC
+        0x12D1, // Huawei
+        0x339B, // Honor
+        0x22D9, // Oppo and Realme
+        0x2D95, // Vivo
+        0x19D2, // ZTE
+        0x0B05, // Asus
+        0x2B0E, // Nothing
+        0x2E17, // Essential
+        0x2AE5, // Fairphone
+        0x1BBB, // TCL and Alcatel
+    )
+
+    private fun receiver(context: Context) = context.packageManager
+        .queryBroadcastReceivers(Intent(CONNECT), 0)
+        .firstOrNull()?.activityInfo?.let { ComponentName(it.packageName, it.name) }
+
+    /**
+     * True when Open Headunit is installed and something that looks like an Android phone is plugged
+     * in. Whether the phone will actually connect can't be told beforehand.
+     */
+    fun available(context: Context): Boolean {
+        val usb = context.getSystemService(UsbManager::class.java) ?: return false
+        return usb.deviceList.values.any(::isPhone) && receiver(context) != null
+    }
+
+    private fun isPhone(device: UsbDevice) = device.vendorId in PHONE_MAKERS &&
+        // A memory stick by one of these makers is not a phone.
+        (0 until device.interfaceCount).none {
+            device.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE
+        }
+
+    /** Has Open Headunit connect to the phone on the cable; it brings the projection up itself. */
+    fun launch(context: Context) {
+        val receiver = receiver(context) ?: return
+        context.sendBroadcast(
+            Intent(CONNECT).setComponent(receiver).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES),
+        )
+    }
+}

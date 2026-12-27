@@ -7,22 +7,17 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-private const val COLUMNS = 3
-private const val PAGE = COLUMNS * 2 // Apps on a page.
 private const val PREFS = "apps"
 private const val CHOSEN = "chosen" // Component names, one to a line, in the order they were added.
 
@@ -125,11 +120,11 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
             val byName = installed.associateBy { it.component.flattenToString() }
             chosen().mapNotNull(byName::get) // An app since removed just doesn't show.
         }
-        val pages = apps.chunked(PAGE).map(::grid)
+        val pages = apps.chunked(TILES_PER_PAGE).map(::grid)
         if (pages.isNotEmpty()) {
             val start = (if (catalog) catalogPage else page).coerceAtMost(pages.lastIndex)
             val inCatalog = catalog
-            val paged = PagedView(context, pages, start, 2 * px(TILE_HEIGHT) + px(2f)) {
+            val paged = PagedView(context, pages, start, tilePageHeight(u)) {
                 if (inCatalog) catalogPage = it else page = it
             }
             body.addView(paged, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = metrics.headroom })
@@ -145,32 +140,9 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
 
     private fun padBody() = body.setPadding(if (catalog) cutoutLeft else 0, 0, 0, 0)
 
-    // One page of apps, three across and two down. Empty places keep their space.
-    private fun grid(apps: List<App>) = LinearLayout(context).apply {
-        orientation = VERTICAL
-        for (row in 0 until PAGE / COLUMNS) {
-            val line = LinearLayout(context)
-            for (column in 0 until COLUMNS) {
-                val tile = apps.getOrNull(row * COLUMNS + column)?.let(::tile) ?: View(context)
-                line.addView(tile, LayoutParams(0, MATCH_PARENT, 1f).apply {
-                    marginStart = px(1f)
-                    marginEnd = px(1f)
-                })
-            }
-            addView(line, LayoutParams(MATCH_PARENT, px(TILE_HEIGHT)).apply { if (row > 0) topMargin = px(2f) })
-        }
-    }
+    private fun grid(apps: List<App>) = tileGrid(context, u, apps.map(::tile))
 
-    private fun tile(app: App) = LinearLayout(context).apply {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
-        setPadding(px(1f), 0, px(1f), 0)
-        addView(ImageView(context).apply { setImageDrawable(app.icon) }, LayoutParams(px(13f), px(13f)))
-        addView(words(app.label, 4.4f).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            setSingleLine()
-            ellipsize = TextUtils.TruncateAt.END
-        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(2f) })
+    private fun tile(app: App) = pictureTile(context, u, app.icon, app.label).apply {
         val name = app.component.flattenToString()
         if (catalog) {
             background = face(name in chosen())
@@ -187,9 +159,8 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
         }
     }
 
-    // A tile's background; one that is on the page is brighter and outlined in the catalog.
-    private fun face(picked: Boolean) = GradientDrawable().apply {
-        setColor(if (picked) palette.accent(170) else palette.accent(70))
+    // One that is on the page is outlined too in the catalog.
+    private fun face(picked: Boolean) = tileFace(picked).apply {
         if (picked) setStroke(px(0.5f).coerceAtLeast(2), palette.icon)
     }
 
@@ -228,8 +199,4 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
     private fun failed() = Toast.makeText(context, R.string.app_failed, Toast.LENGTH_SHORT).show()
 
     private fun px(units: Float) = (u * units).roundToInt()
-
-    private companion object {
-        const val TILE_HEIGHT = 27f // In units.
-    }
 }

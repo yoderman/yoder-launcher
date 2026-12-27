@@ -1,1 +1,1 @@
-Audio card: the source, artist and track are evenly spaced; a full-height card puts the cover art under them; and without notification access, an Allow access button opens Setup > Permissions.
+Audio: the Menu's Audio tile now opens a source page, with AM and FM radio through Radio+ (presets and station list) and an Android Auto button when a phone is plugged in.

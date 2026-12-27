@@ -10,7 +10,10 @@ under Software Update, works with no internet connection. The button at the top 
 heading up and 3D. Drag, turn or zoom the map to look around, and the same button brings you back. **Home** shows the map beside audio and weather
 cards. The audio card follows whatever is playing on the unit and can play, pause and skip it, once it has
 notification access (**Setup > Permissions**); weather is a dummy for now. It sits under a title bar with the clock and status icons; tapping the title switches between Home and a Menu of tiles, where only
-**Destination** does anything so far.
+**Destination**, **Audio**,
+**Apps** and **Setup** do anything so far. **Audio** has a source page; its AM and FM presets and station list work
+through [Radio+](https://github.com/edman01/radio-plus-open), and an **Android Auto** button shows up while a phone
+is plugged in, if [Open Headunit](https://github.com/andreknieriem/open-headunit) is installed.
 
 **[Download the latest APK](https://github.com/yoderman/yoder-launcher/releases/latest/download/yoder.apk)**
 

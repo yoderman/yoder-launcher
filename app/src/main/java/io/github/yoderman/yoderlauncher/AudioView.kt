@@ -1,0 +1,388 @@
+package io.github.yoderman.yoderlauncher
+
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.drawable.RotateDrawable
+import android.hardware.usb.UsbManager
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.roundToInt
+
+private const val PREFS = "audio"
+private const val SOURCE = "source" // "am" or "fm": the radio band last chosen.
+private const val PRESET_PAGES = 2
+private const val PRESETS_PER_PAGE = 6
+
+/**
+ * The Audio page. Its source page is laid out like the Apps page; AM and FM then show the radio's
+ * presets or its station list, as chosen in the left column, which follows the source. Bluetooth and
+ * USB don't do anything yet.
+ */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(context) {
+    private enum class Screen { SOURCE, PRESETS, STATIONS }
+
+    private val metrics = ScreenMetrics(context)
+    private val u = metrics.u
+    private val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val bar = TitleBar(context, R.string.audio_source_title, leave)
+    private val left = FrameLayout(context)
+    private val body = FrameLayout(context)
+    private val edge = EdgeColumn(context) { if (!stepBack()) leave() }
+    private var screen = Screen.SOURCE
+    private var am = false
+    private var presetPage = 0
+    private var update: () -> Unit = {} // Brings the screen on show up to date with the radio.
+
+    private val radioChanged: () -> Unit = {
+        Radio.tuned?.let { preferences.edit().putString(lastKey(it.am), "${it.band}:${it.khz}").apply() }
+        update()
+    }
+
+    // A phone was plugged in or pulled out.
+    private val usbChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (screen == Screen.SOURCE) show(Screen.SOURCE)
+        }
+    }
+
+    init {
+        orientation = VERTICAL
+        background = palette.panel()
+        isClickable = true // Touches must not fall through to the map.
+        addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
+        val panes = LinearLayout(context)
+        panes.addView(left, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
+        panes.addView(body, LayoutParams(0, MATCH_PARENT, 1f))
+        panes.addView(edge, LayoutParams(edge.baseWidth, MATCH_PARENT))
+        addView(panes, LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Radio.watch(radioChanged)
+        context.registerReceiver(usbChanged, IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        })
+    }
+
+    override fun onDetachedFromWindow() {
+        context.unregisterReceiver(usbChanged)
+        Radio.unwatch(radioChanged)
+        super.onDetachedFromWindow()
+    }
+
+    /** Shows the radio if that was the last source chosen, and otherwise the sources. */
+    fun open() {
+        val source = preferences.getString(SOURCE, null)
+        if (source == null) return show(Screen.SOURCE)
+        am = source == "am"
+        show(Screen.PRESETS)
+        Radio.connect(context)
+    }
+
+    /** Goes from the sources back to the radio, if that is where they were opened from. */
+    fun stepBack(): Boolean {
+        if (screen != Screen.SOURCE || preferences.getString(SOURCE, null) == null) return false
+        show(Screen.PRESETS)
+        return true
+    }
+
+    private fun show(next: Screen) {
+        screen = next
+        update = {}
+        val source = next == Screen.SOURCE
+        bar.setTitle(if (source) R.string.audio_source_title else R.string.radio_title)
+        edge.back.visibility = if (source && preferences.getString(SOURCE, null) != null) VISIBLE else INVISIBLE
+        while (edge.childCount > 1) edge.removeViewAt(1) // The station list's scrollbar.
+        showCategories(next)
+        body.removeAllViews()
+        when (next) {
+            Screen.SOURCE -> showSources()
+            Screen.PRESETS -> showPresets()
+            Screen.STATIONS -> showStations()
+        }
+    }
+
+    private fun showCategories(next: Screen) {
+        val categories = mutableListOf(Category(R.string.audio_source, R.drawable.ic_source))
+        if (next != Screen.SOURCE) {
+            categories += Category(R.string.radio_presets, R.drawable.ic_presets)
+            categories += Category(R.string.radio_stations, R.drawable.ic_station_list)
+            categories += Category(R.string.radio_options, R.drawable.ic_options, inert = true)
+            categories += Category(R.string.audio_sound, R.drawable.ic_sound, inert = true)
+        }
+        val list = CategoryList(context, categories) { index ->
+            val chosen = Screen.entries[index]
+            if (chosen != screen) post { show(chosen) } // Not while the list is still handling the tap.
+        }
+        left.removeAllViews()
+        left.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (next != Screen.SOURCE) list.select(next.ordinal)
+    }
+
+    // The sources.
+
+    private fun showSources() {
+        val chosen = preferences.getString(SOURCE, null)
+        val tiles = mutableListOf(
+            sourceTile(R.drawable.ic_radio, R.string.source_am, chosen == "am") { chooseRadio(true) },
+            sourceTile(R.drawable.ic_radio, R.string.source_fm, chosen == "fm") { chooseRadio(false) },
+            sourceTile(R.drawable.ic_bluetooth, R.string.source_bluetooth, false, null),
+            sourceTile(R.drawable.ic_usb, R.string.source_usb, false, null),
+        )
+        if (Projection.available(context)) {
+            tiles += sourceTile(R.drawable.ic_phone, R.string.source_android_auto, false) { Projection.launch(context) }
+        }
+        val pages = tiles.chunked(TILES_PER_PAGE).map { tileGrid(context, u, it) }
+        val column = LinearLayout(context).apply { orientation = VERTICAL }
+        column.addView(label(context.getString(R.string.widget_audio_idle), 4.6f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(2.5f), 0, px(4f), 0)
+            setOnClickListener { audioOff() }
+        }, LayoutParams(WRAP_CONTENT, px(8f)))
+        column.addView(PagedView(context, pages, 0, tilePageHeight(u)) {}, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(column)
+    }
+
+    private fun sourceTile(icon: Int, name: Int, picked: Boolean, choose: (() -> Unit)?): View {
+        val picture = context.getDrawable(icon)!!.mutate().apply { setTint(palette.icon) }
+        return pictureTile(context, u, picture, context.getString(name)).apply {
+            background = tileFace(picked)
+            if (choose != null) setOnClickListener { choose() }
+        }
+    }
+
+    private fun audioOff() {
+        Radio.pause()
+        if (NowPlaying.track?.playing == true) NowPlaying.playOrPause()
+    }
+
+    /** Shows the band's presets and puts it on: the station last heard on it, or else its first. */
+    private fun chooseRadio(am: Boolean) {
+        this.am = am
+        presetPage = 0
+        preferences.edit().putString(SOURCE, if (am) "am" else "fm").apply()
+        show(Screen.PRESETS)
+        Radio.connect(context) { state ->
+            if (state != Radio.State.CONNECTED || this.am != am) return@connect
+            if (Radio.tuned?.am == am) {
+                Radio.play()
+            } else {
+                val station = saved(lastKey(am))
+                    ?: (0 until PRESET_PAGES * PRESETS_PER_PAGE).firstNotNullOfOrNull { saved(presetKey(am, it)) }
+                    ?: Radio.stations?.firstOrNull { it.am == am }
+                station?.let(Radio::tune)
+            }
+        }
+    }
+
+    private fun lastKey(am: Boolean) = if (am) "last_am" else "last_fm"
+
+    private fun presetKey(am: Boolean, index: Int) = "preset_${if (am) "am" else "fm"}_$index"
+
+    private fun saved(key: String): Radio.Station? {
+        val (band, khz) = preferences.getString(key, null)?.split(':') ?: return null
+        return Radio.Station(band.toIntOrNull() ?: return null, khz.toIntOrNull() ?: return null)
+    }
+
+    // The presets.
+
+    private fun showPresets() {
+        val frequency = label("", 6f)
+        val name = label("", 6f)
+        val words = label("", 4.6f)
+        val tiles = List(PRESETS_PER_PAGE) { presetTile() }
+        lateinit var previous: ImageView
+        lateinit var next: ImageView
+
+        val fill = {
+            val tuned = Radio.tuned?.takeIf { it.am == am }
+            val band = context.getString(if (am) R.string.source_am else R.string.source_fm)
+            frequency.text = if (tuned == null) band else "$band   ${tuned.frequency}"
+            name.text = tuned?.name.orEmpty()
+            words.text = when (Radio.state) {
+                Radio.State.MISSING -> context.getString(R.string.radio_missing)
+                Radio.State.FAILED -> context.getString(R.string.radio_failed)
+                else -> if (tuned == null) "" else Radio.text
+            }
+            tiles.forEachIndexed { place, tile ->
+                val index = presetPage * PRESETS_PER_PAGE + place
+                val preset = saved(presetKey(am, index))
+                tile.number.text = (index + 1).toString()
+                tile.station.text = preset?.frequency ?: context.getString(R.string.radio_hold)
+                tile.station.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (preset == null) 4.2f else 5.5f)
+                tile.view.background = tileFace(preset != null && preset.khz == tuned?.khz)
+                tile.view.setOnClickListener { preset?.let(Radio::tune) }
+            }
+            previous.alpha = if (presetPage > 0) 1f else 0.35f
+            next.alpha = if (presetPage < PRESET_PAGES - 1) 1f else 0.35f
+        }
+        fun turn(by: Int) {
+            presetPage = (presetPage + by).coerceIn(0, PRESET_PAGES - 1)
+            fill()
+        }
+        previous = pageArrow(90f) { turn(-1) }
+        next = pageArrow(-90f) { turn(1) }
+        tiles.forEachIndexed { place, tile ->
+            tile.view.setOnLongClickListener {
+                val index = presetPage * PRESETS_PER_PAGE + place
+                Radio.tuned?.takeIf { it.am == am }?.let {
+                    preferences.edit().putString(presetKey(am, index), "${it.band}:${it.khz}").apply()
+                    fill()
+                }
+                true
+            }
+        }
+
+        val column = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(px(2.7f), px(3f), 0, px(4f))
+        }
+        val top = LinearLayout(context)
+        val lines = LinearLayout(context).apply {
+            orientation = VERTICAL
+            val first = LinearLayout(context)
+            first.addView(frequency)
+            first.addView(name, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(5f) })
+            addView(first)
+            addView(words, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(3f) })
+        }
+        top.addView(lines, LayoutParams(0, WRAP_CONTENT, 1f))
+        val antenna = ImageView(context).apply {
+            setImageResource(R.drawable.ic_radio)
+            setColorFilter(palette.icon)
+            setBackgroundColor(palette.accent(70))
+            setPadding(px(4f), px(4f), px(4f), px(4f))
+        }
+        top.addView(antenna, LayoutParams(px(23f), px(23f)))
+        column.addView(top, LayoutParams(MATCH_PARENT, 0, 1f))
+        val arrows = LinearLayout(context)
+        arrows.addView(previous, LayoutParams(px(13f), px(8f)))
+        arrows.addView(View(context), LayoutParams(0, 0, 1f))
+        arrows.addView(next, LayoutParams(px(13f), px(8f)))
+        column.addView(arrows, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        for (row in 0 until 2) {
+            val line = LinearLayout(context)
+            for (place in 0 until 3) {
+                line.addView(tiles[row * 3 + place].view, LayoutParams(0, MATCH_PARENT, 1f).apply {
+                    if (place > 0) marginStart = px(1f)
+                })
+            }
+            column.addView(line, LayoutParams(MATCH_PARENT, px(13f)).apply { topMargin = px(if (row == 0) 2.5f else 1f) })
+        }
+        body.addView(column)
+        update = fill
+        fill()
+    }
+
+    private class Preset(val view: LinearLayout, val number: TextView, val station: TextView)
+
+    private fun presetTile(): Preset {
+        val number = label("", 4.6f).apply { setTextColor(palette.hint) }
+        val station = label("", 5.5f)
+        val view = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(2.5f), 0, px(1f), 0)
+            addView(number)
+            addView(station, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(2.5f) })
+        }
+        return Preset(view, number, station)
+    }
+
+    /** A wide button with a chevron pointing to the side. */
+    private fun pageArrow(turned: Float, action: () -> Unit) = ImageView(context).apply {
+        val chevron = context.getDrawable(R.drawable.ic_down)!!.mutate().apply { setTint(palette.icon) }
+        setImageDrawable(RotateDrawable().apply {
+            drawable = chevron
+            fromDegrees = turned
+            toDegrees = turned
+            level = 1
+        })
+        setBackgroundColor(palette.accent(70))
+        setPadding(0, px(1f), 0, px(1f))
+        setOnClickListener { action() }
+    }
+
+    // The station list.
+
+    private fun showStations() {
+        val row = metrics.rowHeight
+        val rows = ((metrics.height - metrics.barHeight - metrics.headroom) / row).coerceAtLeast(3)
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+        }
+        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, rows * row).apply { topMargin = metrics.headroom })
+        edge.back.visibility = GONE
+        edge.addView(
+            SplitView.ScrollColumn(context, scroll, u, row),
+            LayoutParams(MATCH_PARENT, rows * row).apply { topMargin = metrics.headroom },
+        )
+
+        var shown: List<Any?>? = null
+        val fill: () -> Unit = fill@{
+            val stations = Radio.stations?.filter { it.am == am }.orEmpty()
+            val tuned = Radio.tuned?.takeIf { it.am == am }
+            val now = listOf(Radio.state, stations, tuned?.khz)
+            if (now == shown) return@fill // Station words change often; the rows don't.
+            shown = now
+            val list = LinearLayout(context).apply { orientation = VERTICAL }
+            if (stations.isEmpty()) {
+                list.addView(label(context.getString(when (Radio.state) {
+                    Radio.State.MISSING -> R.string.radio_missing
+                    Radio.State.FAILED -> R.string.radio_failed
+                    Radio.State.CONNECTING -> R.string.radio_connecting
+                    Radio.State.CONNECTED -> R.string.radio_no_stations
+                }), 4.8f).apply { setPadding(px(2.7f), px(3f), 0, 0) })
+            }
+            for (station in stations) {
+                list.addView(stationRow(station, station.khz == tuned?.khz), LayoutParams(MATCH_PARENT, row - 1))
+                list.addView(
+                    View(context).apply { setBackgroundColor(palette.rule) },
+                    LayoutParams(MATCH_PARENT, 1),
+                )
+            }
+            val at = scroll.scrollY
+            scroll.removeAllViews()
+            scroll.addView(list)
+            scroll.post { scroll.scrollTo(0, at) }
+        }
+        update = fill
+        fill()
+    }
+
+    private fun stationRow(station: Radio.Station, tuned: Boolean) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(3.5f), 0, px(2f), 0)
+        if (tuned) setBackgroundColor(palette.accent(170))
+        val band = context.getString(if (station.am) R.string.source_am else R.string.source_fm)
+        addView(label("$band ${station.frequency}", 5.5f), LayoutParams(px(32f), WRAP_CONTENT))
+        addView(label(station.name, 5f), LayoutParams(0, WRAP_CONTENT, 1f))
+        setOnClickListener { Radio.tune(station) }
+    }
+
+    private fun label(words: String, size: Float) = AppText(context).apply {
+        text = words
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
+        setTextColor(palette.ink)
+        includeFontPadding = false
+        setSingleLine()
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private fun px(units: Float) = (u * units).roundToInt()
+}
