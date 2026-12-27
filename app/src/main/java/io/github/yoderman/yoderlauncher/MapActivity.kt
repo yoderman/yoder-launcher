@@ -842,6 +842,7 @@ class MapActivity : Activity() {
         super.onStart()
         mapView.onStart()
         statusCluster.start()
+        NowPlaying.start(this)
         started = true
         startPositionUpdates()
     }
@@ -850,6 +851,8 @@ class MapActivity : Activity() {
         super.onResume()
         mapView.onResume()
         setup.refreshPermissions()
+        // Notification access may just have been given.
+        if (NowPlaying.allowed(this) != NowPlaying.hasAccess) NowPlaying.start(this)
         dayNightClock.run()
         if (page == Page.APPS) apps.refresh()
     }
@@ -873,6 +876,7 @@ class MapActivity : Activity() {
     override fun onStop() {
         started = false
         statusCluster.stop()
+        NowPlaying.stop()
         locationManager.removeUpdates(positionListener)
         mapView.onStop()
         super.onStop()

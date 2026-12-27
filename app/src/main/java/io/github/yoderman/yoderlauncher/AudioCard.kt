@@ -1,0 +1,248 @@
+package io.github.yoderman.yoderlauncher
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * The Home audio widget, laid out after Toyota's: the source, the song, a position line and three
+ * buttons between short ticks. A card the height of the screen adds the cover art and the album.
+ * Only the buttons answer a touch.
+ */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+class AudioCard(context: Context, private val u: Float) : View(context) {
+    private val theme = palette
+    private val regular = resources.getFont(R.font.yoder_sans_regular)
+    private val narrowFont = resources.getFont(R.font.yoder_sans_narrow_regular)
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val note = image(R.drawable.ic_note)
+    private val person = image(R.drawable.ic_person)
+    private val disc = image(R.drawable.ic_disc)
+    private val previous = image(R.drawable.ic_previous)
+    private val play = image(R.drawable.ic_play)
+    private val pause = image(R.drawable.ic_pause)
+    private val next = image(R.drawable.ic_next)
+    private val buttons = List(3) { RectF() } // Back, play or pause, on. Empty while not drawn.
+    private var held = -1
+    private val changed: () -> Unit = { invalidate() }
+
+    init {
+        background = CardDrawable(u)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        NowPlaying.watch(changed)
+    }
+
+    override fun onDetachedFromWindow() {
+        NowPlaying.unwatch(changed)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val narrow = w < u * 70
+        val tall = h > u * 60
+        val wide = tall && w > u * 100
+        val track = NowPlaying.track
+        buttons.forEach { it.setEmpty() }
+
+        // Sizes are in [u], of which the screen is 100 tall.
+        draw(canvas, note, w - u * 5.7f, u * 2f, u * 4f)
+        if (!NowPlaying.hasAccess) {
+            message(canvas, R.string.audio_no_access, R.string.audio_no_access_hint)
+            return
+        }
+        if (track == null) {
+            message(canvas, R.string.widget_audio_idle, null)
+            return
+        }
+
+        val size = u * if (narrow) 4.8f else 5.5f
+        val edge = u * if (narrow) 2.7f else 7.7f
+        // The source: the app's picture and name.
+        var x = edge
+        val top = u * 2.3f
+        track.icon?.let {
+            val side = size * 0.9f
+            it.setBounds(x.roundToInt(), (top + size * 0.2f).roundToInt(), (x + side).roundToInt(), (top + size * 0.2f + side).roundToInt())
+            it.draw(canvas)
+            x += side + u * 1.2f
+        }
+        line(canvas, track.app, x, top, w - x - u * 7f, size)
+
+        val art = if (tall) u * if (narrow) 30f else if (wide) 43f else 32f else 0f
+        if (wide) {
+            cover(canvas, track, w - art - u * 7f, u * 11.5f, art)
+            val room = w - art - u * 14f
+            row(canvas, person, track.artist, u * 5f, u * 21.5f, room, u * 6.3f)
+            row(canvas, note, track.title, u * 5f, u * 32.5f, room, u * 6.3f)
+            row(canvas, disc, track.album, u * 5f, u * 43.5f, room, u * 6.3f)
+        } else {
+            val left = u * if (narrow) 2.3f else 5f
+            val room = w - left - u * 2f
+            var y = u * 11f
+            if (tall) {
+                cover(canvas, track, (w - art) / 2, y, art)
+                y += art + u * 2.5f
+            }
+            row(canvas, person, track.artist, left, y, room, size)
+            row(canvas, note, track.title, left, y + u * if (tall) 7f else 7.3f, room, size)
+            if (tall) row(canvas, disc, track.album, left, y + u * 14f, room, size)
+        }
+
+        position(canvas, edge, h - u * if (tall) 14f else 13f, w - edge * 2, track.progress())
+        transport(canvas, edge, h - u * 11f, w - edge * 2, track)
+        if (track.playing) postInvalidateDelayed(TICK_MILLIS)
+    }
+
+    /** Words in the middle of the card, and perhaps smaller ones under them. */
+    private fun message(canvas: Canvas, words: Int, under: Int?) {
+        val narrow = width < u * 70
+        val first = block(words, u * if (narrow) 4.8f else 5.5f, theme.ink)
+        val second = under?.let { block(it, u * 4.5f, theme.hint) }
+        canvas.save()
+        canvas.translate(u * 2f, (height - first.height - (second?.height ?: 0)) / 2f)
+        first.draw(canvas)
+        canvas.translate(0f, first.height.toFloat())
+        second?.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun block(words: Int, size: Float, colour: Int): StaticLayout {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = regular
+            textSize = size
+            color = colour
+        }
+        val string = context.getString(words)
+        val room = (width - u * 4f).toInt().coerceAtLeast(1)
+        return StaticLayout.Builder.obtain(string, 0, string.length, paint, room)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .build()
+    }
+
+    /** One line with its top at [y]: Narrow if regular is too wide, and cut short if Narrow is too. */
+    private fun line(canvas: Canvas, words: String, x: Float, y: Float, room: Float, size: Float) {
+        text.textSize = size
+        text.color = theme.ink
+        text.typeface = regular
+        if (text.measureText(words) > room) text.typeface = narrowFont
+        val fitted = TextUtils.ellipsize(words, text, room, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(fitted, x, y - text.fontMetrics.ascent, text)
+    }
+
+    /** A picture and what it stands for. Left out where the player doesn't say. */
+    private fun row(canvas: Canvas, picture: Drawable, words: String, x: Float, y: Float, room: Float, size: Float) {
+        if (words.isEmpty()) return
+        val side = size * 0.82f
+        draw(canvas, picture, x, y + (size * 1.25f - side) / 2, side)
+        line(canvas, words, x + side + u * 2f, y, room - side - u * 2f, size)
+    }
+
+    /** The cover art, or a note where there is none. */
+    private fun cover(canvas: Canvas, track: NowPlaying.Track, x: Float, y: Float, side: Float) {
+        val art = track.art
+        if (art == null) {
+            paint.color = theme.accent(72)
+            canvas.drawRect(x, y, x + side, y + side, paint)
+            draw(canvas, note, x + side * 0.25f, y + side * 0.25f, side * 0.5f)
+            return
+        }
+        // The middle square of a picture that isn't square.
+        val crop = min(art.width, art.height)
+        val left = (art.width - crop) / 2
+        val top = (art.height - crop) / 2
+        paint.alpha = 255
+        canvas.drawBitmap(art, Rect(left, top, left + crop, top + crop), RectF(x, y, x + side, y + side), paint)
+    }
+
+    /** How far through the track. It only shows; it can't be dragged. */
+    private fun position(canvas: Canvas, x: Float, y: Float, length: Float, progress: Float) {
+        val half = u * 0.25f
+        paint.color = theme.veil(100)
+        canvas.drawRect(x, y - half, x + length, y + half, paint)
+        paint.color = theme.icon
+        canvas.drawRect(x, y - half, x + length * progress, y + half, paint)
+        canvas.drawCircle(x + length * progress, y, u * 1.6f, paint)
+        paint.color = theme.accent
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = u * 0.7f
+        canvas.drawCircle(x + length * progress, y, u * 1.25f, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun transport(canvas: Canvas, x: Float, y: Float, length: Float, track: NowPlaying.Track) {
+        val each = length / 3
+        val tall = u * 10.3f
+        paint.color = theme.veil(100)
+        for (i in 0..3) canvas.drawRect(x + each * i, y + u * 2.3f, x + each * i + u * 0.3f, y + u * 8f, paint)
+        val pictures = listOf(previous, if (track.playing) pause else play, next)
+        val able = listOf(track.canSkipBack, true, track.canSkipOn)
+        val side = u * 7f
+        for (i in 0..2) {
+            val left = x + each * i
+            if (able[i]) buttons[i].set(left, y, left + each, height.toFloat())
+            if (held == i && able[i]) {
+                paint.color = theme.veil(40)
+                canvas.drawRect(left + u * 0.6f, y, left + each - u * 0.3f, y + tall, paint)
+            }
+            pictures[i].alpha = if (able[i]) 255 else 90
+            draw(canvas, pictures[i], left + (each - side) / 2, y + (tall - side) / 2, side)
+        }
+    }
+
+    private fun image(id: Int) = context.getDrawable(id)!!.mutate().apply { setTint(theme.icon) }
+
+    private fun draw(canvas: Canvas, picture: Drawable, x: Float, y: Float, side: Float) {
+        picture.setBounds(x.roundToInt(), y.roundToInt(), (x + side).roundToInt(), (y + side).roundToInt())
+        picture.draw(canvas)
+    }
+
+    private fun buttonAt(event: MotionEvent) = buttons.indexOfFirst { it.contains(event.x, event.y) }
+
+    /** A touch anywhere but on a button is left to what is underneath. */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                held = buttonAt(event)
+                if (held < 0) return false
+            }
+            MotionEvent.ACTION_UP -> {
+                if (held >= 0 && buttonAt(event) == held) {
+                    playSoundEffect(android.view.SoundEffectConstants.CLICK)
+                    when (held) {
+                        0 -> NowPlaying.skipBack()
+                        1 -> NowPlaying.playOrPause()
+                        else -> NowPlaying.skipOn()
+                    }
+                }
+                held = -1
+            }
+            MotionEvent.ACTION_CANCEL -> held = -1
+            MotionEvent.ACTION_MOVE -> if (held >= 0 && buttonAt(event) != held) held = -1
+        }
+        invalidate()
+        return true
+    }
+
+    private companion object {
+        const val TICK_MILLIS = 500L
+    }
+}

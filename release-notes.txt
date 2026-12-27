@@ -1,1 +1,1 @@
-The app is much smaller: the Colorado Springs map is no longer built in; download maps under Software Update. The theme preview in Setup now matches day or night.
+The Home audio card now shows what is playing, with previous, play/pause and next. Turn on Setup > Permissions > Notification access for it.

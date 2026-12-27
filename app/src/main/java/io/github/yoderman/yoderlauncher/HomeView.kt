@@ -173,7 +173,8 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
                 setBackgroundColor(palette.backing)
                 isClickable = true
                 setPadding(gap, above, gap, below)
-                addView(card(widget, narrow = right - x < u * 70), LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                val face = if (widget == Widget.AUDIO) AudioCard(context, u) else card(widget, narrow = right - x < u * 70)
+                addView(face, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             addView(cell, LayoutParams(right - x, bottom - y).apply {
                 leftMargin = x
@@ -221,11 +222,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
                 }
                 addView(centred(time), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             }
-            Widget.AUDIO -> {
-                addView(text(R.string.menu_audio, 5f))
-                addView(centred(text(R.string.widget_audio_idle, if (narrow) 4.6f else 6f)), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                addView(centred(row(narrow, R.drawable.ic_previous, R.drawable.ic_play, R.drawable.ic_next)))
-            }
+            Widget.AUDIO -> {} // [AudioCard] instead.
             Widget.WEATHER -> {
                 addView(text(R.string.widget_weather, 5f))
                 val reading = LinearLayout(context).apply {
@@ -254,15 +251,5 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
 
     private fun centred(view: View) = FrameLayout(context).apply {
         addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-    }
-
-    private fun row(narrow: Boolean, vararg images: Int) = LinearLayout(context).apply {
-        val space = (u * if (narrow) 2f else 4f).roundToInt()
-        for (image in images) {
-            addView(icon(image, if (narrow) 7f else 8f).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginStart = space
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = space
-            })
-        }
     }
 }

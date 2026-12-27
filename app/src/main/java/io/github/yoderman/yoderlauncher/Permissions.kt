@@ -56,4 +56,10 @@ val grants = listOf(
         { Settings.System.canWrite(it) },
         { ownScreen(it, Settings.ACTION_MANAGE_WRITE_SETTINGS) },
     ),
+    // For the audio widget.
+    Grant(
+        R.string.permission_notifications,
+        NowPlaying::allowed,
+        { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+    ),
 )
