@@ -151,8 +151,11 @@ object MapStore {
             JSONObject()
                 // Lit from the north-west of the map, however the map is turned.
                 .put("hillshade-illumination-anchor", "map")
-                .put("hillshade-exaggeration", 0.5)
-                .put("hillshade-shadow-color", "#59483a"),
+                // Kept faint, so roads and labels stay in front.
+                .put("hillshade-exaggeration", 0.25)
+                .put("hillshade-shadow-color", "#8c7d6e")
+                .put("hillshade-accent-color", "#8c7d6e")
+                .put("hillshade-highlight-color", "rgba(255,255,255,0.5)"),
         )
 
     private fun area(bounds: List<Double>): JSONObject {
