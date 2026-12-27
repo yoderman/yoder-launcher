@@ -12,7 +12,8 @@ cards. The audio card follows whatever is playing on the unit, can play, pause a
 notification access (**Setup > Permissions**); weather is a dummy for now. It sits under a title bar with the clock and status icons; tapping the title switches between Home and a Menu of tiles, where only
 **Destination**, **Audio**,
 **Apps** and **Setup** do anything so far. **Audio** has a source page; its AM and FM presets and station list work
-through [Radio+](https://github.com/edman01/radio-plus-open), and an **Android Auto** button shows up while a phone
+through [Radio+](https://github.com/edman01/radio-plus-open). Its **Sound** screen has the **Automatic Sound Levelizer**,
+which turns the volume up with GPS speed. An **Android Auto** button shows up while a phone
 is plugged in, if [Open Headunit](https://github.com/andreknieriem/open-headunit) is installed.
 
 **[Download the latest APK](https://github.com/yoderman/yoder-launcher/releases/latest/download/yoder.apk)**

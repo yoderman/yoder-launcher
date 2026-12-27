@@ -858,6 +858,7 @@ class MapActivity : Activity() {
             return
         }
         showGpsStatus(R.string.gps_waiting)
+        SpeedVolumeService.sync(this)
         if (started) startPositionUpdates()
     }
 
@@ -921,6 +922,7 @@ class MapActivity : Activity() {
         NowPlaying.start(this)
         started = true
         startPositionUpdates()
+        SpeedVolumeService.sync(this)
     }
 
     override fun onResume() {

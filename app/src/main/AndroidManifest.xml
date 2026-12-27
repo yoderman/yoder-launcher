@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Speed volume (Audio > Sound) reads GPS speed while other apps are on the screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- For the status icons. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
@@ -44,6 +46,10 @@
             </intent-filter>
         </activity>
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <service
+            android:name=".SpeedVolumeService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <!-- Notification access is what lets the audio widget see media sessions. -->
         <service
             android:name=".MediaListener"

@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RotateDrawable
 import android.hardware.usb.UsbManager
 import android.text.TextUtils
@@ -34,7 +35,7 @@ private const val PRESETS_PER_PAGE = 6
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(context) {
-    private enum class Screen { SOURCE, PRESETS, STATIONS, NOW_PLAYING }
+    private enum class Screen { SOURCE, PRESETS, STATIONS, NOW_PLAYING, SOUND }
 
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
@@ -45,6 +46,8 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val edge = EdgeColumn(context) { if (!stepBack()) leave() }
     private var screen = Screen.SOURCE
     private var returnTo: Screen? = null // From the sources.
+    private var soundFrom = Screen.PRESETS // Sound keeps the left column of where it was opened.
+    private var choosingLevel = false
     private var shownConnected = false // As the sources were last drawn.
     private var am = false
     private var presetPage = 0
@@ -132,13 +135,19 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     }
 
     private fun show(next: Screen) {
+        if (next == Screen.SOUND && screen != Screen.SOUND) {
+            // From the sources it is the screen they came from that counts.
+            soundFrom = if (screen == Screen.SOURCE) returnTo?.takeIf { it != Screen.SOUND } ?: soundFrom else screen
+            choosingLevel = false
+        }
         screen = next
         update = {}
         val source = next == Screen.SOURCE
         val playing = next == Screen.NOW_PLAYING
+        val playerPage = playing || (next == Screen.SOUND && soundFrom == Screen.NOW_PLAYING)
         bar.setTitle(when {
             source -> R.string.audio_source_title
-            playing -> R.string.menu_audio
+            playerPage -> R.string.menu_audio
             else -> R.string.radio_title
         })
         edge.back.visibility = if (source && returnTo != null) VISIBLE else INVISIBLE
@@ -151,6 +160,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             Screen.PRESETS -> showPresets()
             Screen.STATIONS -> showStations()
             Screen.NOW_PLAYING -> showNowPlaying()
+            Screen.SOUND -> showSound(0)
         }
     }
 
@@ -160,18 +170,18 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             Category(R.string.audio_source, R.drawable.ic_source) to Screen.SOURCE,
         )
         fun inert(label: Int, icon: Int) = rows.add(Category(label, icon, inert = true) to null)
-        when (next) {
-            Screen.SOURCE -> {}
+        when (if (next == Screen.SOUND) soundFrom else next) {
+            Screen.SOURCE, Screen.SOUND -> {}
             Screen.NOW_PLAYING -> {
                 rows += Category(R.string.audio_now_playing, R.drawable.ic_now_playing) to Screen.NOW_PLAYING
                 inert(R.string.audio_songs, R.drawable.ic_station_list)
-                inert(R.string.audio_sound, R.drawable.ic_sound)
+                rows += Category(R.string.audio_sound, R.drawable.ic_sound) to Screen.SOUND
             }
             Screen.PRESETS, Screen.STATIONS -> {
                 rows += Category(R.string.radio_presets, R.drawable.ic_presets) to Screen.PRESETS
                 rows += Category(R.string.radio_stations, R.drawable.ic_station_list) to Screen.STATIONS
                 inert(R.string.radio_options, R.drawable.ic_options)
-                inert(R.string.audio_sound, R.drawable.ic_sound)
+                rows += Category(R.string.audio_sound, R.drawable.ic_sound) to Screen.SOUND
             }
         }
         val list = CategoryList(context, rows.map { it.first }) { index ->
@@ -383,6 +393,97 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         setBackgroundColor(palette.accent(70))
         setPadding(0, px(1f), 0, px(1f))
         setOnClickListener { action() }
+    }
+
+    // Sound. Only the levelizer does anything yet.
+
+    private fun showSound(at: Int) {
+        val row = metrics.rowHeight
+        val rows = ((metrics.height - metrics.barHeight - metrics.headroom) / row).coerceAtLeast(3)
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+        }
+        val list = LinearLayout(context).apply { orientation = VERTICAL }
+        fun rule() = list.addView(View(context).apply { setBackgroundColor(palette.rule) }, LayoutParams(MATCH_PARENT, 1))
+        fun add(view: View) {
+            list.addView(view, LayoutParams(MATCH_PARENT, row - 1))
+            rule()
+        }
+        fun redraw() {
+            val here = scroll.scrollY
+            body.removeAllViews()
+            while (edge.childCount > 1) edge.removeViewAt(1)
+            showSound(here)
+        }
+        rule()
+        add(soundRow(R.string.sound_tone).apply { addView(chevron(false)) })
+        add(soundRow(R.string.sound_balance))
+        val level = SpeedVolumeService.level(context)
+        add(soundRow(R.string.sound_levelizer).apply {
+            if (choosingLevel) setBackgroundColor(palette.accent(90))
+            addView(label(context.getString(levelName(level)), 5f))
+            addView(chevron(choosingLevel))
+            setOnClickListener {
+                choosingLevel = !choosingLevel
+                // Not while this row is still handling its tap.
+                post { redraw() }
+            }
+        })
+        if (choosingLevel) {
+            for (choice in Leveler.Level.entries) {
+                add(levelRow(choice, choice == level).apply {
+                    setOnClickListener {
+                        SpeedVolumeService.choose(context, choice)
+                        choosingLevel = false
+                        post { redraw() }
+                    }
+                })
+            }
+        }
+        scroll.addView(list)
+        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, rows * row + 1).apply { topMargin = metrics.headroom - 1 })
+        edge.back.visibility = GONE
+        edge.addView(
+            SplitView.ScrollColumn(context, scroll, u, row),
+            LayoutParams(MATCH_PARENT, rows * row).apply { topMargin = metrics.headroom },
+        )
+        scroll.post { scroll.scrollTo(0, at) }
+    }
+
+    private fun soundRow(name: Int) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(3.7f), 0, px(2.7f), 0)
+        addView(label(context.getString(name), 5f), LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    private fun chevron(open: Boolean) = ImageView(context).apply {
+        setImageResource(R.drawable.ic_down)
+        setColorFilter(palette.icon)
+        if (open) rotation = 180f
+        layoutParams = LayoutParams(px(5f), px(5f)).apply { marginStart = px(3f) }
+    }
+
+    /** A choice under the levelizer, drawn as Setup draws its choices. */
+    private fun levelRow(level: Leveler.Level, on: Boolean) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(6f), 0, px(2.7f), 0)
+        val dot = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(px(0.5f).coerceAtLeast(1), palette.icon)
+                if (on) setColor(palette.accent)
+            }
+        }
+        addView(dot, LayoutParams(px(4.4f), px(4.4f)).apply { marginEnd = px(3f) })
+        addView(label(context.getString(levelName(level)), 5f))
+    }
+
+    private fun levelName(level: Leveler.Level) = when (level) {
+        Leveler.Level.HIGH -> R.string.level_high
+        Leveler.Level.MID -> R.string.level_mid
+        Leveler.Level.LOW -> R.string.level_low
+        Leveler.Level.OFF -> R.string.level_off
     }
 
     // The station list.
