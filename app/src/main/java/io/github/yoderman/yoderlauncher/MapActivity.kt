@@ -489,8 +489,9 @@ class MapActivity : Activity() {
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
-        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) metrics.width / 2 + rail.stripWidth else 0
-        val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width / 2 else 0
+        val divider = homeLayout.split.divider(metrics.width)
+        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) divider + rail.stripWidth else 0
+        val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
         val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
         val top = bar + ahead
         // Animated here: following on its own jumps straight to the view when already centred on the car.
@@ -542,7 +543,8 @@ class MapActivity : Activity() {
     /** Puts the rail down the left side of wherever the map shows, and the map's labels beside it. */
     private fun layoutMapControls() {
         val onHome = page == Page.HOME
-        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) metrics.width / 2 else 0
+        val divider = homeLayout.split.divider(metrics.width)
+        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) divider else 0
         val top = if (onHome) metrics.barHeight else 0
         // Full screen, the strip runs to the screen's edge and its buttons clear any cutout.
         val cutout = if (left > 0) 0 else cutoutLeft
@@ -554,7 +556,7 @@ class MapActivity : Activity() {
         mapControls.layoutParams = (mapControls.layoutParams as FrameLayout.LayoutParams).apply {
             leftMargin = left + rail.stripWidth
             topMargin = top
-            rightMargin = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width / 2 else 0
+            rightMargin = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
         }
     }
 
