@@ -52,8 +52,8 @@ import kotlin.math.roundToInt
 
 /** Shows the bundled Colorado Springs map full screen, following the GPS position. */
 class MapActivity : Activity() {
-    /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles. */
-    private enum class Page { MAP, HOME, MENU, SETUP }
+    /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles; APPS the picked apps. */
+    private enum class Page { MAP, HOME, MENU, SETUP, APPS }
 
     private var page = Page.MAP
     private lateinit var homeBar: View
@@ -89,6 +89,7 @@ class MapActivity : Activity() {
     private lateinit var menu: MenuView
     private lateinit var credits: List<View> // The map credit, where it shows.
     private lateinit var setup: SetupView
+    private lateinit var apps: AppsView
     private lateinit var carIcon: CarIcon
     private var shownHeading = 0f // Eases towards [heading], for the icon.
     private var turning: ValueAnimator? = null
@@ -162,6 +163,7 @@ class MapActivity : Activity() {
         homeBar = TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         statusCluster = StatusCluster(this)
         setup = SetupView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+        apps = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         homeLayout = HomeLayout.load(this)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
@@ -182,6 +184,7 @@ class MapActivity : Activity() {
             addView(homeBar, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(setup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(apps, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         })
 
@@ -223,7 +226,10 @@ class MapActivity : Activity() {
         MenuItem(R.string.menu_destination, R.drawable.ic_pin) { showPage(Page.MAP) },
         MenuItem(R.string.menu_audio, R.drawable.ic_music),
         MenuItem(R.string.menu_phone, R.drawable.ic_phone),
-        MenuItem(R.string.menu_apps, R.drawable.ic_apps),
+        MenuItem(R.string.menu_apps, R.drawable.ic_apps) {
+            apps.open()
+            showPage(Page.APPS)
+        },
         MenuItem(R.string.menu_info, R.drawable.ic_info),
         MenuItem(R.string.menu_setup, R.drawable.ic_gear) {
             setup.reset()
@@ -251,7 +257,8 @@ class MapActivity : Activity() {
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
-        val overTheMap = next == Page.MENU || next == Page.SETUP
+        val overTheMap = next == Page.MENU || next == Page.SETUP || next == Page.APPS
+        apps.visibility = if (next == Page.APPS) View.VISIBLE else View.GONE
         val noMap = overTheMap || (next == Page.HOME && homeLayout.navigation == null)
         mapControls.visibility = if (noMap) View.INVISIBLE else View.VISIBLE
         homeButton.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
@@ -270,6 +277,7 @@ class MapActivity : Activity() {
     override fun onBackPressed() {
         when (page) {
             Page.SETUP -> setup.back()
+            Page.APPS -> if (!apps.stepBack()) showPage(Page.MENU)
             Page.MENU -> showPage(Page.HOME)
             Page.HOME -> showPage(Page.MAP)
             // A home app has nowhere to go back to.
@@ -728,6 +736,7 @@ class MapActivity : Activity() {
         super.onResume()
         mapView.onResume()
         setup.refreshPermissions()
+        if (page == Page.APPS) apps.refresh()
     }
 
     /** Pressing Home, when this is the home app, goes to the Home page. */
