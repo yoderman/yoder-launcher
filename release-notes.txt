@@ -1,1 +1,1 @@
-New: Day Mode, under Theme Setting in Setup > General. The night amber is warmer, closer to the car's own lights.
+New: the menu's Display button. Screen Off, Auto Day/Night and brightness. Auto Day/Night starts off; turned on, it sets brightness to zero at night and full by day.

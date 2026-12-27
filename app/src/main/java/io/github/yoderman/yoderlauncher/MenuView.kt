@@ -30,6 +30,7 @@ class MenuView(
     items: List<MenuItem>,
     footer: Int,
     onTitle: () -> Unit,
+    private val onDisplay: () -> Unit,
 ) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
 
@@ -100,7 +101,6 @@ class MenuView(
         setOnClickListener { item.open?.invoke() }
     }
 
-    // Shown because the reference has it; it does nothing yet.
     private fun displayButton() = AppText(context).apply {
         val mu = metrics.menuUnit
         setText(R.string.menu_display)
@@ -121,6 +121,7 @@ class MenuView(
         }
         foreground = pressed(Color.argb(90, 200, 208, 232), mu * 10)
         isClickable = true
+        setOnClickListener { onDisplay() }
     }
 
     private fun pressed(color: Int, radius: Float) = StateListDrawable().apply {

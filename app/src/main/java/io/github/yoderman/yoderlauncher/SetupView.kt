@@ -85,7 +85,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 ),
                 Row.Page(R.string.row_customize_home, Step.CUSTOMIZE),
                 Row.Themes(R.string.row_theme),
-                Row.Switch(R.string.row_day_mode, Theme.dayMode) {
+                Row.Switch(R.string.row_day_mode, Theme.dayMode, enabled = !Theme.auto) {
                     Theme.chooseDay(context, !Theme.dayMode)
                     post { retheme() } // Not while the row is still handling its tap.
                 },
@@ -340,18 +340,18 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 setOnClickListener { unroll(if (open) null else row) }
             }
             is Row.Toggle -> {
-                addView(switch(row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
+                addView(switchView(context, metrics.u, row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
                 setOnClickListener {
                     row.on = !row.on
                     open(Step.ROOT, split.scrolledTo)
                 }
             }
             is Row.Permission -> {
-                addView(switch(row.grant.granted(context)), LinearLayout.LayoutParams(px(22f), px(8.4f)))
+                addView(switchView(context, metrics.u, row.grant.granted(context)), LinearLayout.LayoutParams(px(22f), px(8.4f)))
                 setOnClickListener { change(row.grant) }
             }
             is Row.Switch -> {
-                addView(switch(row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
+                addView(switchView(context, metrics.u, row.on), LinearLayout.LayoutParams(px(22f), px(8.4f)))
                 if (row.enabled) setOnClickListener { row.flip() } else alpha = DIM
             }
             is Row.Fact -> addView(text(row.value, 5f))
@@ -714,17 +714,6 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
         }
         open(Step.ROOT, old.split.scrolledTo)
-    }
-
-    // As in the reference: a marker at the left edge, lit when on, and the word.
-    private fun switch(on: Boolean) = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(palette.veil(30))
-        val bar = View(context).apply { setBackgroundColor(if (on) palette.lit else palette.veil(70)) }
-        addView(bar, LinearLayout.LayoutParams(px(3f), MATCH_PARENT))
-        addView(text(if (on) R.string.value_on else R.string.value_off, 5f).apply {
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
     /** Drops a find that needs files from a drive which is no longer there. */
