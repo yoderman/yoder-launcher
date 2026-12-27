@@ -145,7 +145,8 @@ data class HomeLayout(val split: Split, val widgets: Map<Slot, Widget>) {
 
 /** The cards of a [HomeLayout]. The map's half is left empty and untouched. */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit) : FrameLayout(context) {
+class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit, openAudio: () -> Unit) :
+    FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
 
@@ -173,7 +174,7 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
                 setBackgroundColor(palette.backing)
                 isClickable = true
                 setPadding(gap, above, gap, below)
-                val face = if (widget == Widget.AUDIO) AudioCard(context, u, openPermissions) else card(widget, narrow = right - x < u * 70)
+                val face = if (widget == Widget.AUDIO) AudioCard(context, u, openPermissions, openAudio) else card(widget, narrow = right - x < u * 70)
                 addView(face, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             addView(cell, LayoutParams(right - x, bottom - y).apply {

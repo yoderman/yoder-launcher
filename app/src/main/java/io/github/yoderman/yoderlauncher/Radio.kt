@@ -48,6 +48,8 @@ object Radio {
     private val watchers = mutableSetOf<() -> Unit>()
     private var waiting: ((State) -> Unit)? = null
 
+    fun isPlayer(packageName: String) = packageName == PACKAGE || packageName.startsWith("$PACKAGE.")
+
     /** Calls [watcher] whenever anything here may have changed. */
     fun watch(watcher: () -> Unit) {
         watchers += watcher
@@ -66,7 +68,7 @@ object Radio {
         val service = app.packageManager
             .queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
             .map { it.serviceInfo }
-            .firstOrNull { it.packageName == PACKAGE || it.packageName.startsWith("$PACKAGE.") }
+            .firstOrNull { isPlayer(it.packageName) }
         if (service == null) return settle(State.MISSING)
         state = State.CONNECTING
         browser = MediaBrowser(

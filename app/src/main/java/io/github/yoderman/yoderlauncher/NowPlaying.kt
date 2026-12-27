@@ -28,6 +28,7 @@ class MediaListener : NotificationListenerService()
  */
 object NowPlaying {
     class Track(
+        val packageName: String,
         val app: String,
         val icon: Drawable?,
         val artist: String,
@@ -37,15 +38,20 @@ object NowPlaying {
         val playing: Boolean,
         val canSkipBack: Boolean,
         val canSkipOn: Boolean,
-        private val duration: Long,
+        val canSeek: Boolean,
+        val duration: Long, // In milliseconds; 0 where the player doesn't say.
         private val state: PlaybackState,
     ) {
         /** How far through the track, from 0 to 1. Stays 0 where the player doesn't say. */
-        fun progress(): Float {
-            if (duration <= 0 || state.position < 0) return 0f
+        fun progress() = if (duration <= 0) 0f else (position() / duration.toFloat()).coerceIn(0f, 1f)
+
+        /** Milliseconds into the track. */
+        fun position(): Long {
+            if (state.position < 0) return 0L
             // The player reports a position only now and then; in between it moves on at its speed.
             val since = if (playing) SystemClock.elapsedRealtime() - state.lastPositionUpdateTime else 0L
-            return ((state.position + since * state.playbackSpeed) / duration).coerceIn(0f, 1f)
+            val now = state.position + (since * state.playbackSpeed).toLong()
+            return if (duration > 0) now.coerceIn(0L, duration) else now.coerceAtLeast(0L)
         }
     }
 
@@ -122,6 +128,10 @@ object NowPlaying {
         if (track?.playing == true) controls.pause() else controls.play()
     }
 
+    fun seekTo(milliseconds: Long) {
+        shown?.controller?.transportControls?.seekTo(milliseconds)
+    }
+
     private fun follow(controllers: List<MediaController>) {
         for (session in sessions) session.controller.unregisterCallback(session.callback)
         val handler = Handler(Looper.getMainLooper())
@@ -172,6 +182,7 @@ object NowPlaying {
         // A player that lists no actions at all is taken to have them all.
         fun can(action: Long) = state.actions == 0L || state.actions and action != 0L
         return Track(
+            packageName = session.controller.packageName,
             app = name,
             icon = icon,
             artist = words(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
@@ -184,6 +195,7 @@ object NowPlaying {
             playing = isPlaying(state),
             canSkipBack = can(PlaybackState.ACTION_SKIP_TO_PREVIOUS),
             canSkipOn = can(PlaybackState.ACTION_SKIP_TO_NEXT),
+            canSeek = can(PlaybackState.ACTION_SEEK_TO),
             duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
             state = state,
         )
