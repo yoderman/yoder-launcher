@@ -2,7 +2,10 @@ package io.github.yoderman.yoderlauncher
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -122,8 +125,13 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
 
     private fun arrow(up: Boolean) = ImageView(context).apply {
         setImageResource(R.drawable.ic_down)
-        setColorFilter(palette.icon)
-        setBackgroundColor(palette.list) // Hides the rows passing underneath.
+        // Lit while held down, as the chosen category is. The solid colour hides the rows passing underneath.
+        val pressed = intArrayOf(android.R.attr.state_pressed)
+        imageTintList = ColorStateList(arrayOf(pressed, intArrayOf()), intArrayOf(palette.onSelected, palette.icon))
+        background = StateListDrawable().apply {
+            addState(pressed, ColorDrawable(palette.selected))
+            addState(intArrayOf(), ColorDrawable(palette.list))
+        }
         if (up) rotation = 180f
         val pad = (u * 3.8f).roundToInt()
         setPadding(0, pad, 0, pad)

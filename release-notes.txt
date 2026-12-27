@@ -1,1 +1,3 @@
-Radio: the Presets arrows only turn pages again. Seek is holding previous or next.
+Smoother driving: the car sticks to the road, glides between GPS fixes and 3D tilts in cleanly. Wider roads and a more golden amber.
+Software Update fills the screen, shows the licenses, download progress and a new spinner; one tap closes its messages.
+Scroll buttons wrap round at the ends.
