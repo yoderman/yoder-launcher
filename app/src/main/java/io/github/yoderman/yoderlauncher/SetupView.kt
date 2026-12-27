@@ -26,6 +26,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.ScrollView
+import android.content.res.ColorStateList
 import android.widget.TextClock
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -203,6 +206,8 @@ class SetupView(
     private var aboutScroll = 0
 
     private val split: SplitView = SplitView(context, sections.map { it.category }, ::choose, ::back)
+    private lateinit var downloadBar: ProgressBar
+    private lateinit var downloadPercent: TextView
     private val installing = installScreen()
     private val customize = CustomizeHomeView(context, ::back)
     private var step = Step.ROOT
@@ -242,9 +247,10 @@ class SetupView(
                 if (popup != null) return@post
                 if (step == Step.SOFTWARE) open(Step.SOFTWARE)
                 // Its Delete row depends on what the download has left.
-                if (step == Step.UPDATE_SETTINGS && MapUpdate.percent == null) open(step, split.scrolledTo)
+                if (step == Step.UPDATE_SETTINGS && MapUpdate.percent == null) open(step)
             }
         }
+        Updater.onProgress = { percent -> post { showDownload(percent) } }
         Updater.onNotInstalled = { cancelled ->
             post {
                 installing.visibility = GONE
@@ -299,7 +305,8 @@ class SetupView(
         if (next == Step.PASSWORD) bar.setTitle(context.getString(R.string.wifi_connect_to, subject))
         shown = snapshot()
         val wide = next == Step.NETWORKS || next == Step.NAME || next == Step.PASSWORD || next == Step.CONNECTING ||
-            next == Step.MAP_COLOR
+            next == Step.MAP_COLOR || next == Step.SOFTWARE || next == Step.UPDATE_SETTINGS ||
+            next == Step.DETAIL || next == Step.TERMS
         full.visibility = if (wide) VISIBLE else GONE
         if (!wide) full.removeAllViews()
         if (next != Step.NETWORKS) {
@@ -324,18 +331,13 @@ class SetupView(
             when (next) {
                 Step.ROOT -> list(rows())
                 Step.NETWORK -> details()
-                Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING, Step.MAP_COLOR -> error("Not part of the two-pane view")
+                Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING, Step.MAP_COLOR,
+                Step.SOFTWARE, Step.UPDATE_SETTINGS, Step.DETAIL, Step.TERMS,
+                -> error("Not part of the two-pane view")
                 Step.PERMISSIONS -> list(grants.map { Row.Permission(it) })
                 Step.THEME -> list(themeRows())
                 Step.NAVIGATION -> list(navigationRows)
                 Step.EMPTY -> column()
-                Step.SOFTWARE -> software()
-                Step.UPDATE_SETTINGS -> updateSettings()
-                Step.DETAIL -> notes(button(R.string.update_ok) { open(Step.TERMS) })
-                Step.TERMS -> notes(
-                    button(R.string.update_agree) { confirm() },
-                    button(R.string.update_disagree) { open(Step.SOFTWARE) },
-                )
                 Step.ABOUT -> about()
                 Step.CLOCK -> clock()
                 Step.LICENSE -> document("LICENSE")
@@ -344,7 +346,7 @@ class SetupView(
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
-                next == Step.UPDATE_SETTINGS || next == Step.CLOCK || next == Step.NAVIGATION,
+                next == Step.CLOCK || next == Step.NAVIGATION,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -528,6 +530,16 @@ class SetupView(
                 ) { connect(if (it.isEmpty()) Security.OPEN else security, it) }
             }
             Step.MAP_COLOR -> mapColours()
+            Step.SOFTWARE -> wholePage(software())
+            Step.UPDATE_SETTINGS -> wholePage(updateSettings())
+            Step.DETAIL -> wholePage(notes(), footer(button(R.string.update_ok) { open(Step.TERMS) }))
+            Step.TERMS -> wholePage(
+                licenses(),
+                footer(
+                    button(R.string.update_agree) { confirm() },
+                    button(R.string.update_disagree) { open(Step.SOFTWARE) },
+                ),
+            )
             else -> Connecting(context, subject, ::cancel)
         }
         full.removeAllViews()
@@ -740,7 +752,14 @@ class SetupView(
         postDelayed(rescan, SCAN_MILLIS)
     }
 
+    // A message lies outside this view, so it has to be taken away with it.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility != VISIBLE) dismiss()
+    }
+
     override fun onDetachedFromWindow() {
+        dismiss()
         context.unregisterReceiver(wifiChanges)
         context.unregisterReceiver(driveChanges)
         removeCallbacks(rescan)
@@ -1038,7 +1057,42 @@ class SetupView(
         }
     }
 
-    private fun notes(vararg actions: View) = page().apply {
+    /** A page of the updater: the screen's whole width under the title bar, with [footer] held below what scrolls. */
+    private fun wholePage(content: View, footer: View? = null): View = LinearLayout(context).apply {
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true // Lets a short page pin its buttons to the bottom.
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val body = column()
+        body.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        footer?.let { body.addView(it) }
+        addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+
+        val row = metrics.rowHeight
+        val rows = ((metrics.height - metrics.barHeight - metrics.headroom) / row - 1).coerceAtLeast(3)
+        val edge = EdgeColumn(context, ::back)
+        val track = SplitView.ScrollColumn(context, scroll, u, row)
+        edge.addView(track, LinearLayout.LayoutParams(MATCH_PARENT, rows * row))
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> track.invalidate() }
+        addView(edge, LinearLayout.LayoutParams(edge.baseWidth, MATCH_PARENT))
+    }
+
+    private fun footer(vararg actions: View) = column().apply {
+        setPadding(px(4.6f), 0, px(4.6f), px(3f))
+        addView(rule())
+        addView(buttons(*actions))
+    }
+
+    /** What the app and everything in it are offered under, for agreeing to before an update. */
+    private fun licenses() = column().apply {
+        addView(document("LICENSE"))
+        addView(rule())
+        addView(document("notices.txt"))
+    }
+
+    private fun notes() = page().apply {
         addView(rule())
         // An app update goes in first; maps are offered again by the next check.
         val maps = found?.maps?.let {
@@ -1050,9 +1104,6 @@ class SetupView(
         }
         val notes = listOfNotNull(found?.app?.notes, maps).joinToString("\n\n")
         addView(text(notes, 5f).apply { setPadding(0, px(3.6f), 0, px(3f)) })
-        addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(rule())
-        addView(buttons(*actions))
     }
 
     private fun confirm() {
@@ -1106,9 +1157,18 @@ class SetupView(
     }
 
     private fun install(release: Release) {
+        // A file on a drive is there already.
+        downloadBar.visibility = if (release.file == null) VISIBLE else GONE
+        downloadPercent.visibility = downloadBar.visibility
+        showDownload(0)
         installing.visibility = VISIBLE
         bar.setTitle(R.string.software_update)
         Updater.install(context.applicationContext, release)
+    }
+
+    private fun showDownload(percent: Int) {
+        downloadBar.progress = percent
+        downloadPercent.text = "$percent%"
     }
 
     private fun installScreen() = column().apply {
@@ -1117,7 +1177,14 @@ class SetupView(
         isClickable = true
         setPadding(px(4.6f), px(5f), px(4.6f), px(6f))
         addView(text(R.string.update_installing, 5f), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(ProgressBar(context), LinearLayout.LayoutParams(px(9f), px(9f)).apply { topMargin = px(2.6f) })
+        addView(Spinner(context), LinearLayout.LayoutParams(px(7f), px(7f)).apply { topMargin = px(2.6f) })
+        downloadBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList = ColorStateList.valueOf(palette.lit)
+            progressBackgroundTintList = ColorStateList.valueOf(palette.veil(77))
+        }
+        addView(downloadBar, LinearLayout.LayoutParams(px(70f), px(3f)).apply { topMargin = px(5f) })
+        downloadPercent = text("", 4.4f)
+        addView(downloadPercent, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(1.6f) })
         addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(text(R.string.update_keep_on, 5f))
         addView(text(R.string.update_no_usb, 5f).apply { setPadding(0, px(1.8f), 0, px(6f)) })
@@ -1132,7 +1199,9 @@ class SetupView(
     private fun dialog(message: String, vararg actions: View): View {
         dismiss()
         val shade = messageBox(message, *actions)
-        val host = if (full.visibility == VISIBLE) full else split.panel
+        shade.setOnClickListener { dismiss() }
+        // Over the whole screen, the title bar and clock included.
+        val host = (context as Activity).findViewById<ViewGroup>(android.R.id.content)
         host.addView(shade, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         popup = shade
         return shade

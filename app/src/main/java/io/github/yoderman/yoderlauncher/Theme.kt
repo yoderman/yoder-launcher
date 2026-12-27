@@ -101,17 +101,17 @@ enum class Theme(
     ),
     AMBER(
         R.string.value_amber,
-        swatch = rgb(0x23160F), swatchLines = intArrayOf(rgb(0xE8701F), rgb(0xFF9A52), rgb(0xFFD2B4)),
+        swatch = rgb(0x221C13), swatchLines = intArrayOf(rgb(0xD7A348), rgb(0xE9C184), rgb(0xF0DFBC)),
         night = Palette(
-            title = rgb(0xFF9A52), ink = rgb(0xF3F2FF), accent = rgb(0xEA6A1F), lit = rgb(0xFF8C45),
-            panelTop = rgb(0x2B1C16), panelBottom = rgb(0x0D0907), list = rgb(0x4C2818), selected = rgb(0xA04616),
-            line = rgb(0xE6B096), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x1F110C), cardBottom = rgb(0x55200A),
-            glow = argb(0x57E8591A), dot = rgb(0xFF9A66), border = argb(0xE0D6DAEE), hint = rgb(0xE8C8B4),
-            popup = rgb(0x130A06), glass = rgb(0x687086), pill = rgb(0x60687E),
+            title = rgb(0xEFB469), ink = rgb(0xF3F2FF), accent = rgb(0xDB8F3A), lit = rgb(0xEAB072),
+            panelTop = rgb(0x2A2118), panelBottom = rgb(0x0D0A07), list = rgb(0x4A3520), selected = rgb(0x96602A),
+            line = rgb(0xE0BE96), cardTop = rgb(0x0C0F11), cardMiddle = rgb(0x1D150E), cardBottom = rgb(0x4A2A0E),
+            glow = argb(0x57D67D28), dot = rgb(0xFFBE7D), border = argb(0xE0D6DAEE), hint = rgb(0xE4D0B4),
+            popup = rgb(0x120C07), glass = rgb(0x687086), pill = rgb(0x60687E),
         ),
         day = dayPalette(
-            accent = rgb(0xBC5512), lit = rgb(0xDE6A20), list = rgb(0xEBD3C3), selected = rgb(0xAC541B),
-            cardBottom = rgb(0xF5D4BC), glow = argb(0x3DE8591A),
+            accent = rgb(0xBC7412), lit = rgb(0xDE8D20), list = rgb(0xEBDAC3), selected = rgb(0xAC6F1B),
+            cardBottom = rgb(0xF5DEBC), glow = argb(0x3DE87F1A),
         ),
     ),
     GREEN(

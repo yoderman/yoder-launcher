@@ -8,6 +8,8 @@ import android.content.pm.PackageInstaller
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -41,6 +43,9 @@ fun openConnection(url: String) = (URL(url).openConnection() as HttpURLConnectio
  * Callbacks arrive on a background thread.
  */
 object Updater {
+    /** How far a download for installing has got, in percent. Called off the main thread. */
+    var onProgress: ((Int) -> Unit)? = null
+
     /** Told when an install that was started did not happen; [cancelled] if the user declined it. */
     @Volatile var onNotInstalled: ((cancelled: Boolean) -> Unit)? = null
 
@@ -92,7 +97,9 @@ object Updater {
             val download = File(context.cacheDir, APK_NAME)
             runCatching {
                 if (release.file == null) {
-                    openConnection(release.apk).inputStream.use { input -> download.outputStream().use { input.copyTo(it) } }
+                    openConnection(release.apk).inputStream.use { input ->
+                        download.outputStream().use { copy(input, it, release.size) }
+                    }
                 }
                 handToInstaller(context, release.file ?: download)
             }.onFailure {
@@ -100,6 +107,23 @@ object Updater {
                 onNotInstalled?.invoke(false)
             }
             download.delete()
+        }
+    }
+
+    private fun copy(input: InputStream, output: OutputStream, size: Long) {
+        val buffer = ByteArray(64 * 1024)
+        var done = 0L
+        var shown = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return
+            output.write(buffer, 0, read)
+            done += read
+            val percent = (done * 100 / size.coerceAtLeast(1)).toInt().coerceAtMost(100)
+            if (percent != shown) {
+                shown = percent
+                onProgress?.invoke(percent)
+            }
         }
     }
 

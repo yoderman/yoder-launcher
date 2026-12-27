@@ -15,6 +15,10 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.os.Bundle
+import org.maplibre.geojson.MultiLineString
+import org.maplibre.geojson.LineString
+import org.maplibre.android.style.layers.LineLayer
+import android.graphics.RectF
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -91,6 +95,8 @@ class MapActivity : Activity() {
     private var lastFix: Location? = null
     private var lastGpsFixAt = 0L
     private var heading = 0f // Degrees from north; kept while stopped.
+    private var headingKnown = false
+    private var arriving: ValueAnimator? = null // Moving the camera to a view.
     private var started = false
     private lateinit var statusCluster: StatusCluster
     private lateinit var mapControls: View
@@ -685,6 +691,7 @@ class MapActivity : Activity() {
     private fun showView() {
         val component = location
         // Turning following off reports that the user moved the map, so this has to happen first.
+        arriving?.cancel()
         component?.cameraMode = CameraMode.NONE
         moved = false
         updateRail()
@@ -709,36 +716,48 @@ class MapActivity : Activity() {
         val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
         val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
         val top = bar + ahead
-        // The car's place across the screen is set at once, on its own, and again when the animation ends,
-        // so that it doesn't depend on the animation getting that far.
-        fun place(y: Double) =
-            map.moveCamera(CameraUpdateFactory.paddingTo(left.toDouble(), y, right.toDouble(), 0.0))
-        place(shownTop)
-        shownTop = top
+        val startTop = shownTop
+        // The car's place across the screen is set at once, on its own, so that it doesn't depend on the
+        // animation getting that far.
+        map.moveCamera(CameraUpdateFactory.paddingTo(left.toDouble(), startTop, right.toDouble(), 0.0))
         // Animated here: following on its own jumps straight to the view when already centred on the car.
+        // Each frame aims at where the car is by then, so that following takes over with nothing to adjust.
         val chosen = mode
         val shownPage = page
-        val camera = CameraPosition.Builder()
-            .zoom(chosen.zoom)
-            .tilt(chosen.tilt)
-            .bearing(if (chosen == ViewMode.NORTH_2D) 0.0 else heading.toDouble())
-            .padding(left.toDouble(), top, right.toDouble(), 0.0)
-        lastFix?.let { camera.target(LatLng(it.latitude, it.longitude)) }
-        val update = CameraUpdateFactory.newCameraPosition(camera.build())
-        val arrive = object : MapLibreMap.CancelableCallback {
-            override fun onFinish() {
-                if (chosen != mode || moved || shownPage != page) return
-                place(top)
-                component.cameraMode = chosen.camera
-            }
-
-            override fun onCancel() {}
+        val from = map.cameraPosition
+        val start = from.target ?: return
+        fun move(part: Float) {
+            fun between(a: Double, b: Double) = a + (b - a) * part
+            val bearing = if (chosen == ViewMode.NORTH_2D) 0.0 else heading.toDouble()
+            val turn = (bearing - from.bearing + 180.0).mod(360.0) - 180.0 // The short way round.
+            val camera = CameraPosition.Builder()
+                .zoom(between(from.zoom, chosen.zoom))
+                .tilt(between(from.tilt, chosen.tilt))
+                .bearing((from.bearing + turn * part).mod(360.0))
+                .padding(left.toDouble(), between(startTop, top), right.toDouble(), 0.0)
+                .target(
+                    lastFix?.let {
+                        LatLng(between(start.latitude, it.latitude), between(start.longitude, it.longitude))
+                    } ?: start,
+                )
+            map.moveCamera(CameraUpdateFactory.newCameraPosition(camera.build()))
+            shownTop = between(startTop, top)
         }
-        if (General.animation(this)) {
-            map.animateCamera(update, VIEW_MILLIS, arrive)
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (General.animation(this@MapActivity)) VIEW_MILLIS.toLong() else 0L
+            addUpdateListener {
+                // A touch on the map, or another view or page, takes over.
+                if (chosen != mode || moved || shownPage != page) return@addUpdateListener cancel()
+                move(it.animatedValue as Float)
+                if (it.animatedFraction >= 1f) component.cameraMode = chosen.camera
+            }
+        }
+        arriving = animator
+        if (animator.duration == 0L) {
+            move(1f)
+            component.cameraMode = chosen.camera
         } else {
-            map.moveCamera(update)
-            arrive.onFinish()
+            animator.start()
         }
     }
 
@@ -812,10 +831,13 @@ class MapActivity : Activity() {
             return
         }
         // A GPS bearing means nothing when standing still, so the last one from moving is kept.
-        if (fix.provider == LocationManager.GPS_PROVIDER && fix.hasBearing() && fix.speed >= MOVING_SPEED) {
+        val moving = fix.provider == LocationManager.GPS_PROVIDER && fix.hasBearing() && fix.speed >= MOVING_SPEED
+        if (moving) {
             heading = fix.bearing
+            headingKnown = true
         }
         val shown = Location(fix).apply { bearing = heading }
+        place(shown, moving)
         lastFix = shown
         updateRail()
         DayNight.remember(this, fix)
@@ -826,6 +848,40 @@ class MapActivity : Activity() {
             !downloadedMaps -> showGpsStatus(R.string.no_maps)
             fix.provider != LocationManager.GPS_PROVIDER -> showGpsStatus(R.string.gps_rough)
             else -> gpsStatus.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Moves where the car is drawn: onto the road it is driving along, and while moving as far on as it
+     * will have got by the next fix, so that it glides there without stopping to wait.
+     */
+    private fun place(shown: Location, moving: Boolean) {
+        if (shown.provider != LocationManager.GPS_PROVIDER) return
+        val at = Place(shown.latitude, shown.longitude, heading)
+        val road = if (headingKnown) snapToRoad(at, roadsAround(at)) else null
+        var place = road ?: at
+        if (moving) place = place.ahead(shown.speed * LOOK_AHEAD_SECONDS)
+        shown.latitude = place.latitude
+        shown.longitude = place.longitude
+    }
+
+    /** The roads drawn near [at]. There are none while it is off the screen or without downloaded maps. */
+    private fun roadsAround(at: Place): List<List<Pair<Double, Double>>> {
+        val map = map ?: return emptyList()
+        if (!downloadedMaps) return emptyList()
+        val style = map.style?.takeIf { it.isFullyLoaded } ?: return emptyList()
+        val layers = style.layers.filter { it is LineLayer && it.sourceLayer == "transportation" }.map { it.id }
+        val point = map.projection.toScreenLocation(LatLng(at.latitude, at.longitude))
+        val reach = SNAP_SEARCH_DP * resources.displayMetrics.density
+        val area = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
+        return map.queryRenderedFeatures(area, *layers.toTypedArray()).flatMap { feature ->
+            if (feature.getStringProperty("class") in NOT_ROADS) return@flatMap emptyList()
+            val lines = when (val shape = feature.geometry()) {
+                is LineString -> listOf(shape.coordinates())
+                is MultiLineString -> shape.coordinates()
+                else -> emptyList()
+            }
+            lines.map { line -> line.map { it.latitude() to it.longitude() } }
         }
     }
 
@@ -869,6 +925,7 @@ class MapActivity : Activity() {
 
     private fun announceUpdate() {
         val message = setup.messageBox(getString(R.string.update_found_at_start))
+        message.setOnClickListener { root.removeView(message) }
         root.addView(message, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         message.postDelayed({ root.removeView(message) }, UPDATE_NOTICE_MILLIS)
     }
@@ -1010,6 +1067,7 @@ class MapActivity : Activity() {
     override fun onDestroy() {
         stopWatchingNetwork()
         turning?.cancel()
+        arriving?.cancel()
         beeper.release()
         map = null // Nothing redraws the car from here on.
         mapView.onDestroy()
@@ -1054,6 +1112,9 @@ class MapActivity : Activity() {
         const val CAR_IMAGE = "car"
         const val BLANK_IMAGE = "car-blank"
         const val MOVING_SPEED = 1f // Metres per second, a slow walk.
+        const val LOOK_AHEAD_SECONDS = 1.0 // About the time between fixes.
+        const val SNAP_SEARCH_DP = 24
+        val NOT_ROADS = setOf("path", "track", "rail", "transit", "ferry", "pier", "aerialway")
 
 
         const val CORNER_MARGIN_DP = 16

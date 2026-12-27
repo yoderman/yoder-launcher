@@ -146,12 +146,13 @@ class SplitView(
                     if (grab == null) {
                         // A screenful, in whole rows.
                         val page = (scroll.height / rowHeight).coerceAtLeast(1) * rowHeight
-                        val by = when {
-                            event.y < trackTop -> -page
-                            event.y > height - rowHeight -> page
-                            else -> 0
-                        }
-                        if (General.animation(context)) scroll.smoothScrollBy(0, by) else scroll.scrollBy(0, by)
+                        // At one end already, the button goes to the other.
+                        val to = when {
+                            event.y < trackTop -> if (scroll.scrollY <= 0) overflow else scroll.scrollY - page
+                            event.y > height - rowHeight -> if (scroll.scrollY >= overflow) 0 else scroll.scrollY + page
+                            else -> scroll.scrollY
+                        }.coerceIn(0, overflow)
+                        if (General.animation(context)) scroll.smoothScrollTo(0, to) else scroll.scrollTo(0, to)
                     }
                     grab = null
                 }
@@ -164,8 +165,8 @@ class SplitView(
             val overflow = overflow()
             if (overflow <= 0) return
             val x = width / 2f
-            button(canvas, x, rowHeight / 2f, up = true, enabled = scroll.scrollY > 0)
-            button(canvas, x, height - rowHeight / 2f, up = false, enabled = scroll.scrollY < overflow)
+            button(canvas, x, rowHeight / 2f, up = true)
+            button(canvas, x, height - rowHeight / 2f, up = false)
             paint.color = palette.accent(110)
             canvas.drawRect(x - u * 0.2f, trackTop, x + u * 0.2f, trackTop + trackLength, paint)
             paint.color = palette.lit
@@ -174,10 +175,10 @@ class SplitView(
         }
 
         // A circle holding a double chevron.
-        private fun button(canvas: Canvas, x: Float, y: Float, up: Boolean, enabled: Boolean) {
-            paint.color = palette.accent(if (palette.day) (if (enabled) 255 else 90) else if (enabled) 130 else 50)
+        private fun button(canvas: Canvas, x: Float, y: Float, up: Boolean) {
+            paint.color = palette.accent(if (palette.day) 255 else 130)
             canvas.drawCircle(x, y, u * 4.4f, paint)
-            paint.color = Color.argb(if (enabled) 255 else if (palette.day) 190 else 90, 255, 255, 255)
+            paint.color = Color.WHITE
             paint.strokeWidth = u * 0.6f
             val half = u * 1.6f
             val rise = if (up) u * 1.3f else -u * 1.3f

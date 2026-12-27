@@ -59,12 +59,13 @@ enum class MapLook(
             }
             SIDE_ROAD.containsMatchIn(id) -> exclude(layer, "service", "track")
         }
-        if ("minor" in id) {
-            val stops = layer.optJSONObject("paint")?.optJSONObject("line-width")?.optJSONArray("stops") ?: return
-            for (index in 0 until stops.length()) {
-                val stop = stops.getJSONArray(index)
-                stop.put(1, stop.getDouble(1) * SIDE_ROAD_WIDTH)
-            }
+        if (layer.getString("type") != "line" || !ROAD.containsMatchIn(id) || "rail" in id) return
+        val stops = layer.optJSONObject("paint")?.optJSONObject("line-width")?.optJSONArray("stops") ?: return
+        // Every road is drawn wider than the style has it, side roads by less.
+        val scale = if ("minor" in id) ROAD_WIDTH * SIDE_ROAD_WIDTH else ROAD_WIDTH
+        for (index in 0 until stops.length()) {
+            val stop = stops.getJSONArray(index)
+            stop.put(1, stop.getDouble(1) * scale)
         }
     }
 
@@ -151,6 +152,7 @@ enum class MapLook(
         private val MAIN_ROAD = Regex("motorway|trunk-casing|highway-trunk$")
         private const val PLACE_SPACING = 60
         private const val SIDE_ROAD_WIDTH = 0.7
+        private const val ROAD_WIDTH = 1.4
 
         /** The styles to choose from in Setup. The first is the default. */
         val styles = listOf(STYLE_1, STYLE_2, STYLE_3)
