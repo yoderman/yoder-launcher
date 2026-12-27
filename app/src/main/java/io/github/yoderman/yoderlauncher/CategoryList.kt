@@ -16,7 +16,8 @@ import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class Category(val label: Int, val icon: Int)
+/** An [inert] one is listed but does nothing yet. */
+class Category(val label: Int, val icon: Int, val inert: Boolean = false)
 
 /**
  * The left column of a [SplitView]. It shows whole rows only: when the categories don't all fit, an
@@ -107,7 +108,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
             setSingleLine()
             setPadding((u * 2.4f).roundToInt(), 0, 0, 0)
         })
-        setOnClickListener { select(index) }
+        if (!category.inert) setOnClickListener { select(index) }
         mark(this, index == selected)
     }
 
