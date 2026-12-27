@@ -119,6 +119,16 @@
     <string name="value_english">English</string>
     <string name="value_french">Français</string>
     <string name="value_spanish">Español</string>
+    <string name="row_theme_both">Theme</string>
+    <string name="row_day_night">Day/Night</string>
+    <string name="row_texture">Texture</string>
+    <string name="row_gradient">Gradient</string>
+    <string name="row_day_color">Day Color</string>
+    <string name="row_night_color">Night Color</string>
+    <string name="value_day">Day</string>
+    <string name="value_night">Night</string>
+    <string name="value_auto">Auto</string>
+    <string name="value_custom">Custom</string>
     <string name="value_blue">Blue</string>
     <string name="value_amber">Amber</string>
     <string name="value_red">Red</string>

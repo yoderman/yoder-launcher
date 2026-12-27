@@ -48,6 +48,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         NOTICES(R.string.about_notices),
         CUSTOMIZE(R.string.row_customize_home),
         PERMISSIONS(R.string.row_permissions),
+        THEME(R.string.row_theme),
         NETWORKS(R.string.row_available_networks),
         NETWORK(R.string.setup_wifi), // Titled after the network.
         NAME(R.string.wifi_add),
@@ -60,8 +61,11 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     private val bar = TitleBar(context, R.string.menu_setup) { leave() }
     private sealed class Row(val label: Int) {
         class Page(label: Int, val step: Step = Step.EMPTY) : Row(label)
-        class Pick(label: Int, val values: List<Int>, var chosen: Int = 0) : Row(label)
-        class Themes(label: Int) : Row(label)
+        class Pick(label: Int, val values: List<Int>, var chosen: Int = 0, val chose: ((Int) -> Unit)? = null) : Row(label)
+        class Themes(label: Int) : Row(label) // Opens the theme's own panel.
+
+        /** A list of themes: [chosen] is null when there isn't one answer. */
+        class Colour(label: Int, val chosen: Theme?, val choose: (Theme) -> Unit) : Row(label)
         class Toggle(label: Int, var on: Boolean) : Row(label)
         class Permission(val grant: Grant) : Row(grant.label)
         class Switch(label: Int, val on: Boolean, val enabled: Boolean = true, val flip: () -> Unit) : Row(label)
@@ -85,10 +89,6 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 ),
                 Row.Page(R.string.row_customize_home, Step.CUSTOMIZE),
                 Row.Themes(R.string.row_theme),
-                Row.Switch(R.string.row_day_mode, Theme.dayMode, enabled = !Theme.auto) {
-                    Theme.chooseDay(context, !Theme.dayMode)
-                    post { retheme() } // Not while the row is still handling its tap.
-                },
                 Row.Pick(
                     R.string.row_units,
                     listOf(R.string.value_kml, R.string.value_l100, R.string.value_mpg_us, R.string.value_mpg_imperial),
@@ -141,7 +141,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     )
 
     private var section = 0
-    private var unrolled: Row? = null // The choice list showing under its row.
+    private var unrolled: Int? = null // The label of the row whose choices are showing.
     private var emptyTitle = R.string.menu_setup
     private var listScroll = 0
     private var aboutScroll = 0
@@ -204,8 +204,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             installing.visibility == VISIBLE -> leave()
             step == Step.ROOT -> leave()
             step == Step.CUSTOMIZE -> if (!customize.stepBack()) open(Step.ROOT, listScroll)
-            step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT || step == Step.PERMISSIONS ->
-                open(Step.ROOT, listScroll)
+            step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT || step == Step.PERMISSIONS ||
+                step == Step.THEME -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             step == Step.NETWORKS -> open(Step.ROOT)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
@@ -257,6 +257,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 Step.NETWORK -> details()
                 Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING -> error("Not part of the two-pane view")
                 Step.PERMISSIONS -> list(grants.map { Row.Permission(it) })
+                Step.THEME -> list(themeRows())
                 Step.EMPTY -> column()
                 Step.SOFTWARE -> software()
                 Step.DETAIL -> notes(button(R.string.update_ok) { open(Step.TERMS) })
@@ -270,7 +271,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
-            rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK,
+            rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -280,15 +281,15 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         for (row in rows) {
             addView(rowView(row), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
             addView(rule())
-            if (row === unrolled && row is Row.Pick) {
+            if (row.label == unrolled && row is Row.Pick) {
                 row.values.forEachIndexed { index, value ->
                     addView(choice(row, index, value), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
                     addView(rule())
                 }
             }
-            if (row === unrolled && row is Row.Themes) {
+            if (row.label == unrolled && row is Row.Colour) {
                 for (theme in Theme.entries) {
-                    addView(choice(theme), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
+                    addView(choice(row, theme), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
                     addView(rule())
                 }
             }
@@ -318,7 +319,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 open(row.step)
             }
             is Row.Pick -> {
-                val open = row === unrolled
+                val open = row.label == unrolled
                 if (open) setBackgroundColor(palette.accent(90))
                 addView(text(row.values[row.chosen], 5f))
                 addView(ImageView(context).apply {
@@ -329,9 +330,18 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                 setOnClickListener { unroll(if (open) null else row) }
             }
             is Row.Themes -> {
-                val open = row === unrolled
-                if (open) setBackgroundColor(palette.accent(90))
                 addView(swatch(Theme.current))
+                setOnClickListener {
+                    listScroll = split.scrolledTo
+                    unrolled = null
+                    open(Step.THEME)
+                }
+            }
+            is Row.Colour -> {
+                val open = row.label == unrolled
+                if (open) setBackgroundColor(palette.accent(90))
+                row.chosen?.let { addView(swatch(it), swatchSize().apply { marginEnd = px(3f) }) }
+                addView(text(row.chosen?.label ?: R.string.value_custom, 5f))
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.ic_down)
                     setColorFilter(palette.icon)
@@ -664,27 +674,61 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     }
 
     private fun unroll(row: Row?) {
-        unrolled = row
-        open(Step.ROOT, split.scrolledTo)
+        unrolled = row?.label
+        open(step, split.scrolledTo)
     }
 
     private fun choice(row: Row.Pick, index: Int, value: Int) = option(index == row.chosen).apply {
         addView(text(value, 5f))
         setOnClickListener {
             row.chosen = index
-            unroll(null)
+            unrolled = null
+            val chose = row.chose
+            // Not while this row is still handling its tap: the whole page may be about to be replaced.
+            if (chose != null) post { chose(index) } else unroll(null)
         }
     }
 
-    private fun choice(theme: Theme) = option(theme == Theme.current).apply {
-        addView(swatch(theme), (swatchSize()).apply { marginEnd = px(3f) })
+    private fun choice(row: Row.Colour, theme: Theme) = option(theme == row.chosen).apply {
+        addView(swatch(theme), swatchSize().apply { marginEnd = px(3f) })
         addView(text(theme.label, 5f))
         setOnClickListener {
-            if (theme == Theme.current) return@setOnClickListener unroll(null)
-            Theme.choose(context, theme)
+            unrolled = null
             // Not while this row is still handling its tap: the whole page is about to be replaced.
-            post { retheme() }
+            post {
+                row.choose(theme)
+                retheme()
+            }
         }
+    }
+
+    /** The theme's panel, read afresh each time it is drawn. */
+    private fun themeRows() = listOf(
+        Row.Colour(R.string.row_theme_both, Theme.dayColor.takeIf { it == Theme.nightColor }) { Theme.choose(context, it) },
+        Row.Pick(
+            R.string.row_day_night,
+            listOf(R.string.value_day, R.string.value_night, R.string.value_auto),
+            chosen = if (Theme.auto) 2 else if (Theme.dayMode) 0 else 1,
+        ) { setDayNight(it) },
+        Row.Switch(R.string.row_texture, Theme.texture) {
+            Theme.chooseTexture(context, !Theme.texture)
+            post { retheme() }
+        },
+        Row.Switch(R.string.row_gradient, Theme.gradient) {
+            Theme.chooseGradient(context, !Theme.gradient)
+            post { retheme() }
+        },
+        Row.Colour(R.string.row_day_color, Theme.dayColor) { Theme.chooseColor(context, true, it) },
+        Row.Colour(R.string.row_night_color, Theme.nightColor) { Theme.chooseColor(context, false, it) },
+    )
+
+    /** Day, night or Auto, which is the same setting as on the Display page. */
+    private fun setDayNight(choice: Int) {
+        val auto = choice == 2
+        // Choosing Auto again must not put back a brightness set by hand since.
+        if (auto != Theme.auto) Theme.chooseAuto(context, auto)
+        if (auto) DayNight.isNight(context)?.let { Theme.follow(context, it) } else Theme.chooseDay(context, choice == 0)
+        retheme()
     }
 
     private fun option(on: Boolean) = LinearLayout(context).apply {
@@ -707,13 +751,14 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     private fun swatchSize() = LinearLayout.LayoutParams(px(14f), px(7f))
 
-    /** Carries on where [old] was before the theme changed: what was set, and the place in General. */
+    /** Carries on where [old] was before the colours changed: what was set, and the place in General. */
     fun takeOver(old: SetupView) {
         for ((mine, theirs) in sections.flatMap { it.rows }.zip(old.sections.flatMap { it.rows })) {
             if (mine is Row.Pick && theirs is Row.Pick) mine.chosen = theirs.chosen
             if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
         }
-        open(Step.ROOT, old.split.scrolledTo)
+        listScroll = old.listScroll
+        open(if (old.step == Step.THEME) Step.THEME else Step.ROOT, old.split.scrolledTo)
     }
 
     /** Drops a find that needs files from a drive which is no longer there. */
@@ -913,9 +958,6 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     }
 
     private fun px(units: Float) = (u * units).roundToInt()
-
-    private fun halfway(a: Int, b: Int) =
-        Color.rgb((Color.red(a) + Color.red(b)) / 2, (Color.green(a) + Color.green(b)) / 2, (Color.blue(a) + Color.blue(b)) / 2)
 
     private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
