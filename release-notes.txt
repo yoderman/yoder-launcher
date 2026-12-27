@@ -1,1 +1,1 @@
-Home audio card: with Android Auto running it now shows Android Auto, not Bluetooth, and tapping it opens the projection.
+Android Auto: the audio card now shows it instead of Bluetooth, and the card and the Android Auto source open it the same way every time.
