@@ -29,8 +29,8 @@ enum class Widget(val label: Int) {
     NAVIGATION(R.string.widget_navi),
     AUDIO(R.string.menu_audio),
     PHONE(R.string.menu_phone),
-    CLOCK(R.string.row_clock),
     WEATHER(R.string.widget_weather),
+    CLOCK(R.string.row_clock),
 }
 
 /** The ways the space can be split: in two, in three with the whole half on either side, or in four. */

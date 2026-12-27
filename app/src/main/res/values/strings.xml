@@ -25,6 +25,9 @@
     <string name="widget_navi">Navi</string>
     <string name="customize_question">What information would you like to display?</string>
     <string name="customize_change_layout">Change Layout</string>
+    <string name="customize_layout_question">Which home screen layout would you like to use?</string>
+    <string name="customize_area">Select the home screen area you want to display.</string>
+    <string name="customize_chosen">: %1$s</string>
     <string name="widget_weather_temperature">--°</string>
     <string name="widget_weather_note">Not connected yet</string>
     <string name="setup_general">General</string>

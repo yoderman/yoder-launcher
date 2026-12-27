@@ -1,1 +1,1 @@
-Choose what Home shows and how it is split, under Setup, General, Customize Home Screen. The map now stops zooming out sooner, and panning no longer goes round the world.
+Customize Home Screen now works like the factory screen: choose an item, then tap its place on a large picture of Home. Change Layout shows the four splits in a grid.

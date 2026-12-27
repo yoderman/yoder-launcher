@@ -168,7 +168,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         when {
             installing.visibility == VISIBLE -> leave()
             step == Step.ROOT -> leave()
-            step == Step.CUSTOMIZE -> if (!customize.closePicker()) open(Step.ROOT, listScroll)
+            step == Step.CUSTOMIZE -> if (!customize.stepBack()) open(Step.ROOT, listScroll)
             step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             else -> open(Step.SOFTWARE)
