@@ -3,11 +3,14 @@ package io.github.yoderman.yoderlauncher
 import android.annotation.SuppressLint
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -21,10 +24,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 const val STORAGE_REQUEST = 2
+const val PERMISSION_REQUEST = 3
 
 /**
- * Setup. Software Update works; switches and choices move but change nothing yet, and every other
- * row that opens a page opens an empty one.
+ * Setup. Software Update and Permissions work; other switches and choices move but change nothing
+ * yet, and every other row that opens a page opens an empty one.
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(context) {
@@ -38,6 +42,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         LICENSE(R.string.about_license),
         NOTICES(R.string.about_notices),
         CUSTOMIZE(R.string.row_customize_home),
+        PERMISSIONS(R.string.row_permissions),
     }
 
     private val metrics = ScreenMetrics(context)
@@ -47,6 +52,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         class Page(label: Int, val step: Step = Step.EMPTY) : Row(label)
         class Pick(label: Int, val values: List<Int>, var chosen: Int = 0) : Row(label)
         class Toggle(label: Int, var on: Boolean) : Row(label)
+        class Permission(val grant: Grant) : Row(grant.label)
     }
 
     private class Section(val category: Category, val rows: List<Row>)
@@ -78,7 +84,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 Row.Toggle(R.string.row_animation, on = true),
                 Row.Page(R.string.software_update, Step.SOFTWARE),
                 Row.Page(R.string.row_software_info, Step.ABOUT),
-                Row.Page(R.string.row_permissions),
+                Row.Page(R.string.row_permissions, Step.PERMISSIONS),
             ),
         ),
         Section(
@@ -168,7 +174,8 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
             installing.visibility == VISIBLE -> leave()
             step == Step.ROOT -> leave()
             step == Step.CUSTOMIZE -> if (!customize.stepBack()) open(Step.ROOT, listScroll)
-            step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT -> open(Step.ROOT, listScroll)
+            step == Step.SOFTWARE || step == Step.EMPTY || step == Step.ABOUT || step == Step.PERMISSIONS ->
+                open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             else -> open(Step.SOFTWARE)
         }
@@ -195,7 +202,8 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
         }
         split.show(
             when (next) {
-                Step.ROOT -> list()
+                Step.ROOT -> list(sections[section].rows)
+                Step.PERMISSIONS -> list(grants.map { Row.Permission(it) })
                 Step.EMPTY -> column()
                 Step.SOFTWARE -> software()
                 Step.DETAIL -> notes(button(R.string.update_ok) { open(Step.TERMS) })
@@ -209,13 +217,13 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
-            rows = next == Step.ROOT,
+            rows = next == Step.ROOT || next == Step.PERMISSIONS,
         )
     }
 
-    private fun list() = column().apply {
+    private fun list(rows: List<Row>) = column().apply {
         addView(rule())
-        for (row in sections[section].rows) {
+        for (row in rows) {
             addView(rowView(row), LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
             addView(rule())
             if (row === unrolled && row is Row.Pick) {
@@ -255,7 +263,45 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
                     open(Step.ROOT, split.scrolledTo)
                 }
             }
+            is Row.Permission -> {
+                addView(switch(row.grant.granted(context)), LinearLayout.LayoutParams(px(22f), px(8.4f)))
+                setOnClickListener { change(row.grant) }
+            }
         }
+    }
+
+    private fun change(grant: Grant) {
+        if (grant.runtime.isNotEmpty() && !grant.granted(context)) {
+            (context as Activity).requestPermissions(grant.runtime.toTypedArray(), PERMISSION_REQUEST)
+        } else {
+            show(grant.screen(context))
+        }
+    }
+
+    /** Opens an Android settings screen, or the app's own page where a device has left that one out. */
+    private fun show(screen: Intent) {
+        try {
+            context.startActivity(screen)
+        } catch (e: ActivityNotFoundException) {
+            try {
+                context.startActivity(appSettings(context))
+            } catch (again: ActivityNotFoundException) {
+                Log.e("Setup", "No settings screen to open", again)
+            }
+        }
+    }
+
+    /** Reads the switches again, after Android has had the screen. */
+    fun refreshPermissions() {
+        if (step == Step.PERMISSIONS) open(Step.PERMISSIONS, split.scrolledTo)
+    }
+
+    fun onPermissionAnswer(permissions: Array<out String>, results: IntArray) {
+        refreshPermissions()
+        // Refused without a question being shown means Android has stopped asking: only settings can grant it.
+        val silenced = results.isNotEmpty() && results.all { it != PackageManager.PERMISSION_GRANTED } &&
+            permissions.none { (context as Activity).shouldShowRequestPermissionRationale(it) }
+        if (silenced) show(appSettings(context))
     }
 
     private fun unroll(row: Row.Pick?) {

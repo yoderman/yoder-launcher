@@ -1,1 +1,1 @@
-Hill shading is softer, and when zoomed out only the main peaks are labeled.
+Setup > General > Permissions shows what Android allows, and Yoder Launcher can now be your home app. Updated Yoder Sans font.

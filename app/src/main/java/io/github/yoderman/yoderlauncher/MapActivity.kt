@@ -4,6 +4,7 @@ import android.Manifest
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -271,7 +272,8 @@ class MapActivity : Activity() {
             Page.SETUP -> setup.back()
             Page.MENU -> showPage(Page.HOME)
             Page.HOME -> showPage(Page.MAP)
-            Page.MAP -> @Suppress("DEPRECATION") super.onBackPressed()
+            // A home app has nowhere to go back to.
+            Page.MAP -> if (!isHomeApp(this)) @Suppress("DEPRECATION") super.onBackPressed()
         }
     }
 
@@ -640,7 +642,10 @@ class MapActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (requestCode == STORAGE_REQUEST) setup.check(mayAsk = false)
-        if (requestCode != LOCATION_REQUEST) return
+        if (requestCode == PERMISSION_REQUEST) setup.onPermissionAnswer(permissions, grantResults)
+        val location = requestCode == LOCATION_REQUEST ||
+            (requestCode == PERMISSION_REQUEST && Manifest.permission.ACCESS_FINE_LOCATION in permissions)
+        if (!location) return
         if (!hasLocationPermission()) {
             showGpsStatus(R.string.no_permission)
             return
@@ -722,6 +727,13 @@ class MapActivity : Activity() {
     override fun onResume() {
         super.onResume()
         mapView.onResume()
+        setup.refreshPermissions()
+    }
+
+    /** Pressing Home, when this is the home app, goes to the Home page. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) showPage(Page.HOME)
     }
 
     override fun onPause() {
