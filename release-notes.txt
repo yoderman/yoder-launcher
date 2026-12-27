@@ -1,1 +1,1 @@
-Fixes: the layout pictures are centred, the page arrows are easier to tap, and the car is centred when the map is on the left.
+Fixes the car's centring on Home with the 70% map. Each home screen layout now remembers its own widget arrangement.

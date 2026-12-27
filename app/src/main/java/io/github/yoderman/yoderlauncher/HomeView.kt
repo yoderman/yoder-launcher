@@ -106,9 +106,17 @@ data class HomeLayout(val split: Split, val widgets: Map<Slot, Widget>) {
         return HomeLayout(next, filled)
     }
 
+    /** Keeps this as what is on Home, and as the last arrangement used with its split. */
     fun save(context: Context) {
         val saved = split.name + ":" + split.slots.joinToString(",") { widgets.getValue(it).name }
-        preferences(context).edit().putString(KEY, saved).apply()
+        preferences(context).edit().putString(KEY, saved).putString(keyFor(split), saved).apply()
+    }
+
+    /** Home changed to [next]: as that split was last left, or, the first time, [split] from this. */
+    fun switch(context: Context, next: Split): HomeLayout {
+        if (next == split) return this
+        save(context) // Layouts saved before each split was remembered have only the current one.
+        return parse(preferences(context).getString(keyFor(next), null))?.takeIf { it.split == next } ?: split(next)
     }
 
     companion object {
@@ -121,13 +129,17 @@ data class HomeLayout(val split: Split, val widgets: Map<Slot, Widget>) {
 
         private fun preferences(context: Context) = context.getSharedPreferences("home", Context.MODE_PRIVATE)
 
-        fun load(context: Context): HomeLayout {
-            val saved = preferences(context).getString(KEY, null)?.split(":") ?: return DEFAULT
-            val split = Split.entries.firstOrNull { it.name == saved[0] } ?: return DEFAULT
+        private fun keyFor(split: Split) = KEY + "." + split.name
+
+        fun load(context: Context) = parse(preferences(context).getString(KEY, null)) ?: DEFAULT
+
+        /** A layout as [save] writes it, or null if there is none or it no longer makes sense. */
+        private fun parse(text: String?): HomeLayout? {
+            val saved = text?.split(":") ?: return null
+            val split = Split.entries.firstOrNull { it.name == saved[0] } ?: return null
             val widgets = saved.getOrElse(1) { "" }.split(",").mapNotNull { name -> Widget.entries.firstOrNull { it.name == name } }
-            if (widgets.size != split.slots.size || widgets.distinct().size != widgets.size) return DEFAULT
-            return HomeLayout(split, split.slots.zip(widgets).toMap())
-                .takeIf { it.mapFits } ?: DEFAULT
+            if (widgets.size != split.slots.size || widgets.distinct().size != widgets.size) return null
+            return HomeLayout(split, split.slots.zip(widgets).toMap()).takeIf { it.mapFits }
         }
     }
 }

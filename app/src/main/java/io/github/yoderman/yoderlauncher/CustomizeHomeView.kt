@@ -242,7 +242,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
                     setBackgroundColor(TILE_COLOR)
                     val picture = drawing(split) { View(context).apply { background = outline() } }
                     addView(picture, FrameLayout.LayoutParams(px(40f), px(23f), Gravity.CENTER))
-                    setOnClickListener { choose(if (split == home.split) home else home.split(split)) }
+                    setOnClickListener { choose(home.switch(context, split)) }
                 }
                 line.addView(tile, LayoutParams(px(46f), px(28f)).apply {
                     marginStart = px(1f)

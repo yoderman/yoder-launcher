@@ -68,6 +68,7 @@ class MapActivity : Activity() {
     }
 
     private lateinit var homeLayout: HomeLayout // As chosen in Setup.
+    private var shownTop = 0.0 // The camera's top padding, as last asked for.
     private lateinit var metrics: ScreenMetrics
     private lateinit var rail: MapRail
     private lateinit var home: View
@@ -500,8 +501,15 @@ class MapActivity : Activity() {
         val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
         val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
         val top = bar + ahead
+        // The car's place across the screen is set at once, on its own, and again when the animation ends,
+        // so that it doesn't depend on the animation getting that far.
+        fun place(y: Double) =
+            map.moveCamera(CameraUpdateFactory.paddingTo(left.toDouble(), y, right.toDouble(), 0.0))
+        place(shownTop)
+        shownTop = top
         // Animated here: following on its own jumps straight to the view when already centred on the car.
         val chosen = mode
+        val shownPage = page
         val camera = CameraPosition.Builder()
             .zoom(chosen.zoom)
             .tilt(chosen.tilt)
@@ -513,7 +521,9 @@ class MapActivity : Activity() {
             VIEW_MILLIS,
             object : MapLibreMap.CancelableCallback {
                 override fun onFinish() {
-                    if (chosen == mode && !moved) component.cameraMode = chosen.camera
+                    if (chosen != mode || moved || shownPage != page) return
+                    place(top)
+                    component.cameraMode = chosen.camera
                 }
 
                 override fun onCancel() {}
