@@ -1,1 +1,1 @@
-The 3D view shows buildings. Software Update now downloads navigation maps, and can update the app or maps from a USB drive.
+Choose what Home shows and how it is split, under Setup, General, Customize Home Screen. The map now stops zooming out sooner, and panning no longer goes round the world.

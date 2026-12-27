@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -66,7 +67,7 @@ class MapActivity : Activity() {
         FOLLOW_3D(CameraMode.TRACKING_GPS, 16.5, 55.0),
     }
 
-    private val homeLayout = HomeLayout.DEFAULT
+    private lateinit var homeLayout: HomeLayout // As chosen in Setup.
     private lateinit var metrics: ScreenMetrics
     private lateinit var rail: MapRail
     private lateinit var home: View
@@ -159,6 +160,7 @@ class MapActivity : Activity() {
         homeBar = TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
         statusCluster = StatusCluster(this)
         setup = SetupView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+        homeLayout = HomeLayout.load(this)
         home = HomeView(this, homeLayout).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
@@ -227,17 +229,33 @@ class MapActivity : Activity() {
         },
     )
 
+    /** Builds Home again if Setup has changed it. */
+    private fun refreshHome() {
+        val chosen = HomeLayout.load(this)
+        if (chosen == homeLayout) return
+        homeLayout = chosen
+        val parent = home.parent as ViewGroup
+        val at = parent.indexOfChild(home)
+        val params = home.layoutParams
+        parent.removeView(home)
+        home = HomeView(this, chosen)
+        parent.addView(home, at, params)
+        home.requestApplyInsets()
+    }
+
     private fun showPage(next: Page) {
+        if (next == Page.HOME) refreshHome()
         page = next
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
         val overTheMap = next == Page.MENU || next == Page.SETUP
-        mapControls.visibility = if (overTheMap) View.INVISIBLE else View.VISIBLE
+        val noMap = overTheMap || (next == Page.HOME && homeLayout.navigation == null)
+        mapControls.visibility = if (noMap) View.INVISIBLE else View.VISIBLE
         homeButton.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
         statusCluster.overMap = next == Page.MAP
         home.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
-        rail.visibility = if (overTheMap) View.GONE else View.VISIBLE
+        rail.visibility = if (noMap) View.GONE else View.VISIBLE
         if (overTheMap) {
             if (next == Page.MENU) showView() // The car shows, centred, behind the tiles.
             return
@@ -471,8 +489,8 @@ class MapActivity : Activity() {
         // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
         val onHome = page == Page.HOME
         val bar = if (onHome) metrics.barHeight else 0
-        val left = if (onHome && homeLayout.navigationOnRight) metrics.width / 2 + rail.stripWidth else 0
-        val right = if (onHome && !homeLayout.navigationOnRight) metrics.width / 2 else 0
+        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) metrics.width / 2 + rail.stripWidth else 0
+        val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width / 2 else 0
         val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
         val top = bar + ahead
         // Animated here: following on its own jumps straight to the view when already centred on the car.
@@ -524,10 +542,10 @@ class MapActivity : Activity() {
     /** Puts the rail down the left side of wherever the map shows, and the map's labels beside it. */
     private fun layoutMapControls() {
         val onHome = page == Page.HOME
-        val left = if (onHome && homeLayout.navigationOnRight) metrics.width / 2 else 0
+        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) metrics.width / 2 else 0
         val top = if (onHome) metrics.barHeight else 0
         // Full screen, the strip runs to the screen's edge and its buttons clear any cutout.
-        val cutout = if (onHome) 0 else cutoutLeft
+        val cutout = if (left > 0) 0 else cutoutLeft
         rail.setPadding(cutout, 0, 0, 0)
         rail.layoutParams = FrameLayout.LayoutParams(rail.stripWidth + cutout, MATCH_PARENT).apply {
             leftMargin = left
@@ -536,7 +554,7 @@ class MapActivity : Activity() {
         mapControls.layoutParams = (mapControls.layoutParams as FrameLayout.LayoutParams).apply {
             leftMargin = left + rail.stripWidth
             topMargin = top
-            rightMargin = if (onHome && !homeLayout.navigationOnRight) metrics.width / 2 else 0
+            rightMargin = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width / 2 else 0
         }
     }
 
