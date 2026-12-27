@@ -1,0 +1,206 @@
+package io.github.yoderman.yoderlauncher
+
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService
+
+/**
+ * Only here so that the app can be given notification access, which is what Android asks of an app
+ * that wants to see other apps' media sessions. No notification is read.
+ */
+class MediaListener : NotificationListenerService()
+
+/**
+ * What is playing on the unit, as Android's media sessions tell it: whatever is playing now, or else
+ * what was last shown. It can be told to play, pause and skip; it never opens the player.
+ * Used from the main thread only.
+ */
+object NowPlaying {
+    class Track(
+        val app: String,
+        val icon: Drawable?,
+        val artist: String,
+        val title: String,
+        val album: String,
+        val art: Bitmap?,
+        val playing: Boolean,
+        val canSkipBack: Boolean,
+        val canSkipOn: Boolean,
+        private val duration: Long,
+        private val state: PlaybackState,
+    ) {
+        /** How far through the track, from 0 to 1. Stays 0 where the player doesn't say. */
+        fun progress(): Float {
+            if (duration <= 0 || state.position < 0) return 0f
+            // The player reports a position only now and then; in between it moves on at its speed.
+            val since = if (playing) SystemClock.elapsedRealtime() - state.lastPositionUpdateTime else 0L
+            return ((state.position + since * state.playbackSpeed) / duration).coerceIn(0f, 1f)
+        }
+    }
+
+    private class Session(val controller: MediaController) {
+        var metadata = controller.metadata
+        var state = controller.playbackState
+        lateinit var callback: MediaController.Callback
+    }
+
+    var hasAccess = false
+        private set
+
+    /** Null when nothing is playing or paused. */
+    var track: Track? = null
+        private set
+
+    private val watchers = mutableSetOf<() -> Unit>()
+    private var sessions = emptyList<Session>()
+    private var shown: Session? = null
+    private var context: Context? = null
+    private var manager: MediaSessionManager? = null
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { follow(it.orEmpty()) }
+    private val apps = mutableMapOf<String, Pair<String, Drawable?>>()
+
+    fun allowed(context: Context) = context.getSystemService(NotificationManager::class.java)
+        .isNotificationListenerAccessGranted(ComponentName(context, MediaListener::class.java))
+
+    /** Starts listening, or starts again: access may have been given or taken away meanwhile. */
+    fun start(context: Context) {
+        stop()
+        this.context = context.applicationContext
+        hasAccess = allowed(context)
+        if (hasAccess) {
+            val component = ComponentName(context, MediaListener::class.java)
+            val manager = context.getSystemService(MediaSessionManager::class.java)
+            try {
+                manager.addOnActiveSessionsChangedListener(sessionsChanged, component, Handler(Looper.getMainLooper()))
+                this.manager = manager
+                follow(manager.getActiveSessions(component))
+                return
+            } catch (e: SecurityException) {
+                hasAccess = false
+            }
+        }
+        changed()
+    }
+
+    fun stop() {
+        manager?.removeOnActiveSessionsChangedListener(sessionsChanged)
+        manager = null
+        for (session in sessions) session.controller.unregisterCallback(session.callback)
+        sessions = emptyList()
+    }
+
+    /** Calls [watcher] whenever [track] or [hasAccess] may have changed. */
+    fun watch(watcher: () -> Unit) {
+        watchers += watcher
+    }
+
+    fun unwatch(watcher: () -> Unit) {
+        watchers -= watcher
+    }
+
+    fun skipBack() {
+        shown?.controller?.transportControls?.skipToPrevious()
+    }
+
+    fun skipOn() {
+        shown?.controller?.transportControls?.skipToNext()
+    }
+
+    fun playOrPause() {
+        val controls = shown?.controller?.transportControls ?: return
+        if (track?.playing == true) controls.pause() else controls.play()
+    }
+
+    private fun follow(controllers: List<MediaController>) {
+        for (session in sessions) session.controller.unregisterCallback(session.callback)
+        val handler = Handler(Looper.getMainLooper())
+        sessions = controllers.map { controller ->
+            Session(controller).also { session ->
+                session.callback = object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) {
+                        session.state = state
+                        choose()
+                    }
+
+                    override fun onMetadataChanged(metadata: MediaMetadata?) {
+                        session.metadata = metadata
+                        choose()
+                    }
+
+                    override fun onSessionDestroyed() {
+                        session.state = null
+                        choose()
+                    }
+                }
+                controller.registerCallback(session.callback, handler)
+            }
+        }
+        choose()
+    }
+
+    /** Android lists the sessions with the one that matters most first. */
+    private fun choose() {
+        val live = sessions.filter { it.state?.state !in IDLE }
+        val next = live.firstOrNull { isPlaying(it.state) }
+            ?: live.firstOrNull { it.controller.sessionToken == shown?.controller?.sessionToken }
+            ?: live.firstOrNull()
+        shown = next
+        track = next?.let(::describe)
+        changed()
+    }
+
+    private fun isPlaying(state: PlaybackState?) =
+        state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING
+
+    private fun describe(session: Session): Track? {
+        val state = session.state ?: return null
+        val metadata = session.metadata
+        fun words(vararg keys: String) =
+            keys.firstNotNullOfOrNull { key -> metadata?.getText(key)?.toString()?.takeIf { it.isNotBlank() } }.orEmpty()
+        val (name, icon) = app(session.controller.packageName)
+        // A player that lists no actions at all is taken to have them all.
+        fun can(action: Long) = state.actions == 0L || state.actions and action != 0L
+        return Track(
+            app = name,
+            icon = icon,
+            artist = words(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
+                MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+            title = words(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+            album = words(MediaMetadata.METADATA_KEY_ALBUM),
+            art = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON),
+            playing = isPlaying(state),
+            canSkipBack = can(PlaybackState.ACTION_SKIP_TO_PREVIOUS),
+            canSkipOn = can(PlaybackState.ACTION_SKIP_TO_NEXT),
+            duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+            state = state,
+        )
+    }
+
+    /** The app's name and picture. */
+    private fun app(packageName: String) = apps.getOrPut(packageName) {
+        val packages = context?.packageManager
+        try {
+            val info = packages!!.getApplicationInfo(packageName, 0)
+            packages.getApplicationLabel(info).toString() to packages.getApplicationIcon(info)
+        } catch (e: PackageManager.NameNotFoundException) {
+            packageName to null
+        }
+    }
+
+    private fun changed() = watchers.toList().forEach { it() }
+
+    private val IDLE = setOf(null, PlaybackState.STATE_NONE, PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR)
+}

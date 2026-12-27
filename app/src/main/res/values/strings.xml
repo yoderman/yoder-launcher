@@ -23,7 +23,9 @@
     <string name="app_catalog">App Catalog</string>
     <string name="app_failed">Couldn\'t open that app.</string>
     <string name="menu_display">Display</string>
-    <string name="widget_audio_idle">Nothing playing</string>
+    <string name="widget_audio_idle">Audio Off</string>
+    <string name="audio_no_access">Notification access is off</string>
+    <string name="audio_no_access_hint">Turn it on in Setup › Permissions</string>
     <string name="widget_weather">Weather</string>
     <string name="widget_navi">Navi</string>
     <string name="customize_question">What information would you like to display?</string>
@@ -114,6 +116,7 @@
     <string name="permission_install">Install updates</string>
     <string name="permission_usb">USB drive</string>
     <string name="permission_settings">Modify system settings</string>
+    <string name="permission_notifications">Notification access</string>
     <string name="value_on">On</string>
     <string name="value_off">Off</string>
     <string name="value_english">English</string>
