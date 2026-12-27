@@ -178,7 +178,7 @@ class MapActivity : Activity() {
         apps = newApps()
         displayPage = newDisplay()
         homeLayout = HomeLayout.load(this)
-        home = HomeView(this, homeLayout).apply { visibility = View.GONE }
+        home = HomeView(this, homeLayout, ::openPermissions).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
             padClearOfCutout(0, metrics.sidePadding - statusCluster.overhang)
@@ -343,7 +343,7 @@ class MapActivity : Activity() {
         displayPage = newDisplay()
         replace(oldDisplay, displayPage)
         displayPage.takeOver(oldDisplay)
-        home = HomeView(this, homeLayout).apply { visibility = View.GONE }.also { replace(home, it) }
+        home = HomeView(this, homeLayout, ::openPermissions).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
         credits = listOf(credits.first(), menu.footerText)
         if (creditGone) menu.footerText.visibility = View.GONE
@@ -365,7 +365,13 @@ class MapActivity : Activity() {
         val chosen = HomeLayout.load(this)
         if (chosen == homeLayout) return
         homeLayout = chosen
-        home = HomeView(this, chosen).also { replace(home, it) }
+        home = HomeView(this, chosen, ::openPermissions).also { replace(home, it) }
+    }
+
+    /** Setup's Permissions page, for a card on Home that needs something allowed. */
+    private fun openPermissions() {
+        setup.openPermissions()
+        showPage(Page.SETUP)
     }
 
     private fun showPage(next: Page) {

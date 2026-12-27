@@ -1,1 +1,1 @@
-The Home audio card now shows what is playing, with previous, play/pause and next. Turn on Setup > Permissions > Notification access for it.
+Without notification access, the audio card now has an Allow access button that opens Setup > Permissions.

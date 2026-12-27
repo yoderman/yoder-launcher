@@ -19,10 +19,10 @@ import kotlin.math.roundToInt
 /**
  * The Home audio widget, laid out after Toyota's: the source, the song, a position line and three
  * buttons between short ticks. A card the height of the screen adds the cover art and the album.
- * Only the buttons answer a touch.
+ * Only the buttons answer a touch. Without notification access, the one button calls [allow].
  */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class AudioCard(context: Context, private val u: Float) : View(context) {
+class AudioCard(context: Context, private val u: Float, private val allow: () -> Unit) : View(context) {
     private val theme = palette
     private val regular = resources.getFont(R.font.yoder_sans_regular)
     private val narrowFont = resources.getFont(R.font.yoder_sans_narrow_regular)
@@ -35,7 +35,7 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
     private val play = image(R.drawable.ic_play)
     private val pause = image(R.drawable.ic_pause)
     private val next = image(R.drawable.ic_next)
-    private val buttons = List(3) { RectF() } // Back, play or pause, on. Empty while not drawn.
+    private val buttons = List(4) { RectF() } // Back, play or pause, on, allow access. Empty while not drawn.
     private var held = -1
     private val changed: () -> Unit = { invalidate() }
 
@@ -65,11 +65,11 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
         // Sizes are in [u], of which the screen is 100 tall.
         draw(canvas, note, w - u * 5.7f, u * 2f, u * 4f)
         if (!NowPlaying.hasAccess) {
-            message(canvas, R.string.audio_no_access, R.string.audio_no_access_hint)
+            noAccess(canvas)
             return
         }
         if (track == null) {
-            message(canvas, R.string.widget_audio_idle, null)
+            audioOff(canvas)
             return
         }
 
@@ -111,29 +111,49 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
         if (track.playing) postInvalidateDelayed(TICK_MILLIS)
     }
 
-    /** Words in the middle of the card, and perhaps smaller ones under them. */
-    private fun message(canvas: Canvas, words: Int, under: Int?) {
-        val narrow = width < u * 70
-        val first = block(words, u * if (narrow) 4.8f else 5.5f, theme.ink)
-        val second = under?.let { block(it, u * 4.5f, theme.hint) }
+    /** Words in the middle of the card. */
+    private fun audioOff(canvas: Canvas) {
+        val size = u * if (width < u * 70) 4.8f else 5.5f
+        val words = block(R.string.widget_audio_idle, size, width - u * 4f, Layout.Alignment.ALIGN_CENTER)
         canvas.save()
-        canvas.translate(u * 2f, (height - first.height - (second?.height ?: 0)) / 2f)
-        first.draw(canvas)
-        canvas.translate(0f, first.height.toFloat())
-        second?.draw(canvas)
+        canvas.translate(u * 2f, (height - words.height) / 2f)
+        words.draw(canvas)
         canvas.restore()
     }
 
-    private fun block(words: Int, size: Float, colour: Int): StaticLayout {
+    /** What is missing, and a button at the bottom to put it right. */
+    private fun noAccess(canvas: Canvas) {
+        line(canvas, context.getString(R.string.menu_audio), u * 2.7f, u * 2f, width - u * 10f, u * 4.5f)
+        val words = block(R.string.audio_no_access, u * 4.5f, width - u * 6f, Layout.Alignment.ALIGN_NORMAL)
+        canvas.save()
+        canvas.translate(u * 3f, u * 9.7f)
+        words.draw(canvas)
+        canvas.restore()
+
+        val button = buttons[ALLOW]
+        button.set(u * 3f, height - u * 14f, width - u * 3f, height - u * 3.7f)
+        paint.color = theme.primary
+        canvas.drawRect(button, paint)
+        if (held == ALLOW) {
+            paint.color = theme.veil(40)
+            canvas.drawRect(button, paint)
+        }
+        val label = block(R.string.audio_allow, u * 4.8f, button.width(), Layout.Alignment.ALIGN_CENTER)
+        canvas.save()
+        canvas.translate(button.left, button.centerY() - label.height / 2f)
+        label.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun block(words: Int, size: Float, room: Float, alignment: Layout.Alignment): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = regular
             textSize = size
-            color = colour
+            color = theme.ink
         }
         val string = context.getString(words)
-        val room = (width - u * 4f).toInt().coerceAtLeast(1)
-        return StaticLayout.Builder.obtain(string, 0, string.length, paint, room)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+        return StaticLayout.Builder.obtain(string, 0, string.length, paint, room.toInt().coerceAtLeast(1))
+            .setAlignment(alignment)
             .build()
     }
 
@@ -230,7 +250,8 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
                     when (held) {
                         0 -> NowPlaying.skipBack()
                         1 -> NowPlaying.playOrPause()
-                        else -> NowPlaying.skipOn()
+                        2 -> NowPlaying.skipOn()
+                        ALLOW -> allow()
                     }
                 }
                 held = -1
@@ -244,5 +265,6 @@ class AudioCard(context: Context, private val u: Float) : View(context) {
 
     private companion object {
         const val TICK_MILLIS = 500L
+        const val ALLOW = 3
     }
 }
