@@ -64,8 +64,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         class Pick(label: Int, val values: List<Int>, var chosen: Int = 0, val chose: ((Int) -> Unit)? = null) : Row(label)
         class Themes(label: Int) : Row(label) // Opens the theme's own panel.
 
-        /** A list of themes: [chosen] is null when there isn't one answer. */
-        class Colour(label: Int, val chosen: Theme?, val choose: (Theme) -> Unit) : Row(label)
+        /** A list of themes, pictured by [day] or night: [chosen] is null when there isn't one answer. */
+        class Colour(label: Int, val chosen: Theme?, val day: Boolean, val choose: (Theme) -> Unit) : Row(label)
         class Toggle(label: Int, var on: Boolean) : Row(label)
         class Permission(val grant: Grant) : Row(grant.label)
         class Switch(label: Int, val on: Boolean, val enabled: Boolean = true, val flip: () -> Unit) : Row(label)
@@ -340,7 +340,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             is Row.Colour -> {
                 val open = row.label == unrolled
                 if (open) setBackgroundColor(palette.accent(90))
-                row.chosen?.let { addView(swatch(it), swatchSize().apply { marginEnd = px(3f) }) }
+                row.chosen?.let { addView(swatch(it, row.day), swatchSize().apply { marginEnd = px(3f) }) }
                 addView(text(row.chosen?.label ?: R.string.value_custom, 5f))
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.ic_down)
@@ -690,7 +690,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     }
 
     private fun choice(row: Row.Colour, theme: Theme) = option(theme == row.chosen).apply {
-        addView(swatch(theme), swatchSize().apply { marginEnd = px(3f) })
+        addView(swatch(theme, row.day), swatchSize().apply { marginEnd = px(3f) })
         addView(text(theme.label, 5f))
         setOnClickListener {
             unrolled = null
@@ -704,7 +704,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     /** The theme's panel, read afresh each time it is drawn. */
     private fun themeRows() = listOf(
-        Row.Colour(R.string.row_theme_both, Theme.dayColor.takeIf { it == Theme.nightColor }) { Theme.choose(context, it) },
+        Row.Colour(R.string.row_theme_both, Theme.dayColor.takeIf { it == Theme.nightColor }, Theme.dayMode) { Theme.choose(context, it) },
         Row.Pick(
             R.string.row_day_night,
             listOf(R.string.value_day, R.string.value_night, R.string.value_auto),
@@ -718,8 +718,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             Theme.chooseGradient(context, !Theme.gradient)
             post { retheme() }
         },
-        Row.Colour(R.string.row_day_color, Theme.dayColor) { Theme.chooseColor(context, true, it) },
-        Row.Colour(R.string.row_night_color, Theme.nightColor) { Theme.chooseColor(context, false, it) },
+        Row.Colour(R.string.row_day_color, Theme.dayColor, day = true) { Theme.chooseColor(context, true, it) },
+        Row.Colour(R.string.row_night_color, Theme.nightColor, day = false) { Theme.chooseColor(context, false, it) },
     )
 
     /** Day, night or Auto, which is the same setting as on the Display page. */
@@ -744,8 +744,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         addView(radio, LinearLayout.LayoutParams(px(4.4f), px(4.4f)).apply { marginEnd = px(3f) })
     }
 
-    private fun swatch(theme: Theme) = View(context).apply {
-        background = SwatchDrawable(theme)
+    private fun swatch(theme: Theme, day: Boolean = Theme.dayMode) = View(context).apply {
+        background = SwatchDrawable(theme, day)
         layoutParams = swatchSize()
     }
 
