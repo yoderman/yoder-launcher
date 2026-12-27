@@ -12,7 +12,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.roundToInt
 
 /**
@@ -22,9 +21,9 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : LinearLayout(context) {
     private val u = ScreenMetrics(context).u
-    private val label = TextView(context)
+    private val label = AppText(context)
     private val symbol = ImageView(context)
-    private val compass = TextView(context)
+    private val compass = AppText(context)
 
     val stripWidth = (u * 12).roundToInt()
 

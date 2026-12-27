@@ -12,7 +12,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -103,7 +102,7 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
             setImageResource(category.icon)
             setColorFilter(Color.WHITE)
         }, LinearLayout.LayoutParams(size, size))
-        addView(TextView(context).apply {
+        addView(AppText(context).apply {
             setText(category.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
             setTextColor(Color.rgb(243, 242, 255))

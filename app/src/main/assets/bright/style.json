@@ -4833,7 +4833,7 @@
         "symbol-spacing": 350,
         "text-field": "{name:latin} {name:nonlatin}",
         "text-font": [
-          "Open Sans Italic"
+          "Yoder Sans Oblique"
         ],
         "text-letter-spacing": 0.2,
         "text-max-width": 5,
@@ -4861,7 +4861,7 @@
         "symbol-spacing": 350,
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Italic"
+          "Yoder Sans Oblique"
         ],
         "text-letter-spacing": 0.2,
         "text-max-width": 5,
@@ -4897,7 +4897,7 @@
         "symbol-spacing": 350,
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Italic"
+          "Yoder Sans Oblique"
         ],
         "text-letter-spacing": 0.2,
         "text-max-width": 5,
@@ -4933,7 +4933,7 @@
         "symbol-spacing": 350,
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Italic"
+          "Yoder Sans Oblique"
         ],
         "text-letter-spacing": 0.2,
         "text-max-width": 5,
@@ -5092,7 +5092,7 @@
         "text-anchor": "top",
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 9,
         "text-offset": [
@@ -5151,7 +5151,7 @@
         "text-anchor": "top",
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 9,
         "text-offset": [
@@ -5209,7 +5209,7 @@
         "text-anchor": "top",
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 9,
         "text-offset": [
@@ -5264,7 +5264,7 @@
         "text-anchor": "top",
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-ignore-placement": false,
         "text-max-width": 9,
@@ -5298,7 +5298,7 @@
         "symbol-placement": "line",
         "text-field": "{name:latin} {name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-rotation-alignment": "map",
         "text-size": {
@@ -5346,7 +5346,7 @@
         "symbol-placement": "line",
         "text-field": "{name:latin} {name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-rotation-alignment": "map",
         "text-size": {
@@ -5387,7 +5387,7 @@
         "symbol-placement": "line",
         "text-field": "{name:latin} {name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-rotation-alignment": "map",
         "text-size": {
@@ -5456,7 +5456,7 @@
         "symbol-spacing": 200,
         "text-field": "{ref}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-rotation-alignment": "viewport",
         "text-size": 10
@@ -5511,7 +5511,7 @@
         "symbol-spacing": 200,
         "text-field": "{ref}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-rotation-alignment": "viewport",
         "text-size": 10
@@ -5565,7 +5565,7 @@
         "symbol-spacing": 200,
         "text-field": "{ref}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-rotation-alignment": "viewport",
         "text-size": 10
@@ -5593,7 +5593,7 @@
         "text-anchor": "top",
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 9,
         "text-offset": [
@@ -5633,7 +5633,7 @@
       "layout": {
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Bold"
+          "Yoder Sans Strong"
         ],
         "text-letter-spacing": 0.1,
         "text-max-width": 9,
@@ -5675,7 +5675,7 @@
       "layout": {
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 8,
         "text-size": {
@@ -5715,7 +5715,7 @@
       "layout": {
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 8,
         "text-size": {
@@ -5763,7 +5763,7 @@
       "layout": {
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 8,
         "text-size": {
@@ -5814,7 +5814,7 @@
         "text-anchor": "left",
         "text-field": "{name:latin}\n{name:nonlatin}",
         "text-font": [
-          "Open Sans Regular"
+          "Yoder Sans Regular"
         ],
         "text-max-width": 8,
         "text-offset": [
@@ -5858,7 +5858,7 @@
       "layout": {
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Bold"
+          "Yoder Sans Strong"
         ],
         "text-letter-spacing": 0.1,
         "text-max-width": 9,
@@ -5912,7 +5912,7 @@
       "layout": {
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Italic"
+          "Yoder Sans Oblique"
         ],
         "text-max-width": 6.25,
         "text-size": {
@@ -5965,7 +5965,7 @@
       "layout": {
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Bold"
+          "Yoder Sans Strong"
         ],
         "text-max-width": 6.25,
         "text-size": {
@@ -6018,7 +6018,7 @@
       "layout": {
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Bold"
+          "Yoder Sans Strong"
         ],
         "text-max-width": 6.25,
         "text-size": {
@@ -6071,7 +6071,7 @@
       "layout": {
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Bold"
+          "Yoder Sans Strong"
         ],
         "text-max-width": 6.25,
         "text-size": {
@@ -6113,7 +6113,7 @@
       "layout": {
         "text-field": "{name:latin}",
         "text-font": [
-          "Open Sans Bold"
+          "Yoder Sans Strong"
         ],
         "text-max-width": 6.25,
         "text-size": 14,

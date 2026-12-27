@@ -17,7 +17,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.TextView
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -483,7 +482,7 @@ class SetupView(context: Context, private val leave: () -> Unit) : FrameLayout(c
 
     private fun text(label: Int, size: Float) = text(context.getString(label), size)
 
-    private fun text(label: String, size: Float) = TextView(context).apply {
+    private fun text(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
         setTextColor(Color.rgb(243, 242, 255))

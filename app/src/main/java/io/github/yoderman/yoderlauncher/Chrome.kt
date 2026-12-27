@@ -10,7 +10,6 @@ import android.graphics.PixelFormat
 import android.graphics.ColorFilter
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import android.util.TypedValue
@@ -77,12 +76,11 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
         val metrics = ScreenMetrics(context)
         setBackgroundColor(Color.BLACK)
         padClearOfCutout(0, metrics.sidePadding)
-        addView(TextView(context).apply {
+        addView(AppText(context, medium = true).apply {
             label = this
             setText(title)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, metrics.u * 6.9f)
             setTextColor(Color.rgb(244, 244, 246))
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
             // The touch target is the bar's full height and a little wider than the word.
             gravity = Gravity.CENTER_VERTICAL

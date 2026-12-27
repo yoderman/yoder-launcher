@@ -13,7 +13,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -268,7 +267,7 @@ class CustomizeHomeView(context: Context, onBack: () -> Unit) : LinearLayout(con
         if (action != null) setOnClickListener { action() }
     }
 
-    private fun text(label: String, size: Float) = TextView(context).apply {
+    private fun text(label: String, size: Float) = AppText(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
         setTextColor(Color.rgb(243, 242, 255))

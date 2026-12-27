@@ -12,7 +12,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
-import android.widget.TextView
 import kotlin.math.roundToInt
 
 /** The places a Home widget can go: a quarter or a whole half of the space under the title bar. */
@@ -218,6 +217,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
                     setTextColor(Color.rgb(243, 242, 255))
                     includeFontPadding = false
+                    typeface = resources.getFont(R.font.yoder_sans_regular)
                 }
                 addView(centred(time), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             }
@@ -239,7 +239,7 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
         }
     }
 
-    private fun text(label: Int, size: Float) = TextView(context).apply {
+    private fun text(label: Int, size: Float) = AppText(context).apply {
         setText(label)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
         setTextColor(Color.rgb(243, 242, 255))
