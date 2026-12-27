@@ -51,6 +51,30 @@ adb shell am start -W -n "$package/io.github.yoderman.yoderlauncher.MapActivity"
 wait_idle "$before"
 shot 3-relaunched
 
+# Temporary: screenshots of the new Setup screens.
+tap() {
+  sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  xy=$(adb exec-out cat /sdcard/ui.xml | python3 -I -c '
+import sys,re
+from xml.dom.minidom import parseString
+for n in parseString(sys.stdin.read()).getElementsByTagName("node"):
+    if n.getAttribute("text").lower()==sys.argv[1].lower():
+        a,b,c,d=map(int,re.findall(r"\d+",n.getAttribute("bounds"))); print((a+c)//2,(b+d)//2); break
+' "$1")
+  [ -n "$xy" ] || fail "no $1 on screen"
+  adb shell input tap $xy
+  sleep 3
+}
+tap Home; shot 4-home; tap Home; tap Setup; shot 5-setup-en
+tap Beep; tap Clock; shot 6-clock; tap "24-Hour Time Format"; shot 7-clock-24
+tap "Time Zone"; shot 8-zones; tap Pacific; shot 9-pacific; adb shell input keyevent BACK
+tap Language; tap "Français"; shot 10-general-fr
+adb shell input swipe 700 500 700 150 400; sleep 2; shot 11-general-fr-2
+adb shell input keyevent BACK; sleep 2; shot 12-menu-fr
+tap Audio; shot 13-audio-fr; adb shell input keyevent BACK
+tap "Réglages"; tap Langue; tap "Español"; shot 14-general-es; tap Reloj; shot 15-clock-es
+
 adb shell pidof "$package" > /dev/null || fail "the app is not running"
 if adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal|Map failed"; then fail "the app reported an error"; fi
 adb logcat -d -s YoderMap
