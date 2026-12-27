@@ -220,6 +220,8 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
     private fun open(next: Step, at: Int = 0) {
         step = next
         dismiss()
+        // Back at the top of Setup, the next visit looks again, online and on the drive.
+        if (next == Step.ROOT) found = null
         bar.setTitle(if (next == Step.EMPTY) emptyTitle else next.title)
         if (next == Step.NETWORK) bar.setTitle(subject)
         if (next == Step.PASSWORD) bar.setTitle(context.getString(R.string.wifi_connect_to, subject))
@@ -387,6 +389,16 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         if (wifi.locationOff) notice(R.string.wifi_location_off)
     }
 
+    /** Scans again, then lists what was heard. */
+    private fun refreshNetworks() {
+        wifi.scan()
+        notice(R.string.wifi_searching, fades = false)
+        val shown = popup
+        postDelayed({
+            if (popup === shown && step == Step.NETWORKS) open(Step.NETWORKS, networks?.scrolled ?: 0)
+        }, NOTICE_MILLIS)
+    }
+
     private fun wideOpen(next: Step, at: Int) {
         val view: View = when (next) {
             Step.NETWORKS -> NetworkList(
@@ -400,6 +412,7 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
                     open(Step.NETWORKS, networks?.scrolled ?: 0)
                     if (choosing) notice(R.string.wifi_choose)
                 },
+                onRefresh = ::refreshNetworks,
             ).also { networks = it }
             Step.NAME -> Keyboard(
                 context, context.getString(R.string.wifi_enter_name), secret = false,
@@ -550,6 +563,15 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         else -> ""
     }
 
+    // Pulling a drive out takes what was found on it off the page.
+    private val driveChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (found?.fromDrive() != true) return
+            found = null
+            if (step == Step.SOFTWARE || step == Step.DETAIL || step == Step.TERMS) open(Step.SOFTWARE)
+        }
+    }
+
     private val wifiChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // A wrong password is only ever announced.
@@ -583,11 +605,20 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
         }
         context.registerReceiver(wifiChanges, changes)
+        val drives = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        context.registerReceiver(driveChanges, drives)
         postDelayed(rescan, SCAN_MILLIS)
     }
 
     override fun onDetachedFromWindow() {
         context.unregisterReceiver(wifiChanges)
+        context.unregisterReceiver(driveChanges)
         removeCallbacks(rescan)
         super.onDetachedFromWindow()
     }
@@ -676,7 +707,6 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             if (mine is Row.Pick && theirs is Row.Pick) mine.chosen = theirs.chosen
             if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
         }
-        found = old.found
         open(Step.ROOT, old.split.scrolledTo)
     }
 
@@ -691,7 +721,15 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
+    /** Drops a find that needs files from a drive which is no longer there. */
+    private fun forgetMissing(): Boolean {
+        if (found?.filesMissing() != true) return false
+        found = null
+        return true
+    }
+
     private fun software() = page().apply {
+        forgetMissing()
         addView(text(context.getString(R.string.update_model, Build.MODEL), 5f).apply { setPadding(0, 0, 0, px(5f)) })
         addView(tableRow("", context.getString(R.string.update_current), context.getString(R.string.update_new), 3.9f))
         addView(rule())
@@ -779,6 +817,11 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
 
     private fun confirm() {
         val updates = found ?: return
+        if (forgetMissing()) {
+            open(Step.SOFTWARE)
+            notice(R.string.update_drive_removed)
+            return
+        }
         val bytes = (updates.app?.size ?: 0L) +
             (updates.maps?.packs?.filterNot { MapStore.has(context, it) }?.sumOf { it.size } ?: 0L)
         val size = String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
@@ -800,12 +843,17 @@ class SetupView(context: Context, private val leave: () -> Unit, private val ret
             return
         }
         found = null
-        MapUpdate.start(context.applicationContext, maps, updates.mapFiles) { done ->
+        MapUpdate.start(context.applicationContext, maps, updates.mapFiles) { failure ->
             post {
-                if (!done) {
-                    found = updates
-                    if (step == Step.SOFTWARE) open(Step.SOFTWARE)
-                    notice(R.string.update_failed)
+                if (failure != null) {
+                    // Kept for another try, unless its drive has gone or the page has been left.
+                    if (step == Step.SOFTWARE) {
+                        found = updates
+                        open(Step.SOFTWARE)
+                    }
+                    // Stays up, so the reason can be read and passed on.
+                    val reason = failure.message ?: failure.javaClass.simpleName
+                    dialog(context.getString(R.string.update_failed_because, reason), button(R.string.update_ok, action = ::dismiss))
                 } else {
                     updates.app?.let(::install)
                 }

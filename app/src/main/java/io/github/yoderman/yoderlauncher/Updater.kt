@@ -22,7 +22,11 @@ private const val TIMEOUT_MILLIS = 15_000
 class Release(val version: Long, val notes: String, val apk: String, val size: Long, val file: File? = null)
 
 /** What is newer than what's installed. Either part may be missing. */
-class Updates(val app: Release?, val maps: MapCatalog?, val mapFiles: Map<String, File>)
+class Updates(val app: Release?, val maps: MapCatalog?, val mapFiles: Map<String, File>) {
+    fun fromDrive() = app?.file != null || mapFiles.isNotEmpty()
+
+    fun filesMissing() = app?.file?.exists() == false || mapFiles.values.any { !it.exists() }
+}
 
 fun openConnection(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
     connectTimeout = TIMEOUT_MILLIS

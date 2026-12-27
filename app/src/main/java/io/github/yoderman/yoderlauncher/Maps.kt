@@ -182,7 +182,7 @@ object MapUpdate {
     @Volatile var onProgress: (() -> Unit)? = null
     @Volatile var onInstalled: (() -> Unit)? = null
 
-    fun start(context: Context, catalog: MapCatalog, local: Map<String, File>, done: (Boolean) -> Unit) {
+    fun start(context: Context, catalog: MapCatalog, local: Map<String, File>, done: (failure: Throwable?) -> Unit) {
         if (percent != null) return
         percent = 0
         thread(name = "map-update") {
@@ -191,7 +191,7 @@ object MapUpdate {
             percent = null
             onProgress?.invoke()
             if (result.isSuccess) onInstalled?.invoke()
-            done(result.isSuccess)
+            done(result.exceptionOrNull())
         }
     }
 
@@ -200,7 +200,10 @@ object MapUpdate {
         val total = wanted.sumOf { it.size }.coerceAtLeast(1)
         val partials = wanted.associateWith { File(MapStore.fileFor(context, it).path + ".part") }
         val needed = wanted.sumOf { it.size - partials.getValue(it).length() }
-        if (context.filesDir.usableSpace < needed + SPARE_BYTES) throw IOException("Not enough free space")
+        val free = context.filesDir.usableSpace
+        if (free < needed + SPARE_BYTES) {
+            throw IOException("Not enough free space: ${(needed + SPARE_BYTES) / 1_000_000} MB needed, ${free / 1_000_000} MB free")
+        }
 
         var before = 0L
         for (pack in wanted) {

@@ -770,10 +770,13 @@ class MapActivity : Activity() {
         if (page == Page.APPS) apps.refresh()
     }
 
-    /** Pressing Home, when this is the home app, goes to the Home page. */
+    /** Pressing Home, when this is the home app, goes to the Home page, and from there to the Menu. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) showPage(Page.HOME)
+        if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
+        // Coming back from another app also lands here; that only ever shows Home.
+        val inFront = intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0
+        showPage(if (inFront && page == Page.HOME) Page.MENU else Page.HOME)
     }
 
     override fun onPause() {
