@@ -151,12 +151,17 @@ class HomeView(context: Context, layout: HomeLayout) : FrameLayout(context) {
                 insets
             }
         }
-        // With the map on Home, the edge of its button strip or of its half is the centre already.
-        if (layout.navigation == null) {
-            val line = View(context).apply { setBackgroundColor(Color.argb(97, 255, 255, 255)) }
-            val thick = (u * 0.25f).roundToInt().coerceAtLeast(1)
-            addView(line, LayoutParams(thick, areaHeight).apply { leftMargin = (metrics.width - thick) / 2 })
+        // The centre line. Beside the map it sits wholly on the cards' side, where the map's button
+        // strip, which is drawn over Home, can't cover it.
+        val line = View(context).apply { setBackgroundColor(Color.argb(97, 255, 255, 255)) }
+        val thick = (u * 0.25f).roundToInt().coerceAtLeast(1)
+        val centre = (metrics.width * 0.5f).roundToInt()
+        val start = when (layout.navigation) {
+            Slot.RIGHT_HALF -> centre - thick
+            Slot.LEFT_HALF -> centre
+            else -> centre - thick / 2
         }
+        addView(line, LayoutParams(thick, areaHeight).apply { leftMargin = start })
     }
 
     private fun card(widget: Widget) = LinearLayout(context).apply {
