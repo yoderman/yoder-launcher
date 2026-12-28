@@ -386,7 +386,7 @@ class SetupView(
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
                 next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE || next == Step.ZONES,
             canGoBack = next != Step.ROOT,
-            footer = if (next == Step.CLOCK) clockPreview() else null,
+            floating = if (next == Step.CLOCK) clockPreview() else null,
         )
     }
 
@@ -1157,16 +1157,15 @@ class SetupView(
     }
 
     /** The time as it will be written, which stays put under the Clock page's rows. */
-    private fun clockPreview() = FrameLayout(context).apply {
-        val time = TextClock(context).apply {
-            General.apply(this, "h:mm a", "H:mm")
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
-            setTextColor(palette.ink)
-            typeface = resources.getFont(R.font.yoder_sans_regular)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply { setColor(palette.veil(40)) }
-        }
-        addView(time, FrameLayout.LayoutParams(px(32f), px(9.6f), Gravity.END or Gravity.CENTER_VERTICAL))
+    /** The time as it will read, on a dark see-through card that lies over the list. */
+    private fun clockPreview() = TextClock(context).apply {
+        General.apply(this, "h:mm a", "H:mm")
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
+        setTextColor(Color.WHITE)
+        typeface = resources.getFont(R.font.yoder_sans_regular)
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply { setColor(Color.argb(184, 0, 0, 0)) }
+        layoutParams = ViewGroup.LayoutParams(px(32f), px(9.6f))
     }
 
     private fun updateSettings() = list(
