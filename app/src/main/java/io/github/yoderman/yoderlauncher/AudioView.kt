@@ -20,7 +20,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.roundToInt
 
@@ -42,9 +41,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val u = metrics.u
     private val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val bar = TitleBar(context, R.string.audio_source_title, leave)
-    private val left = FrameLayout(context)
-    private val body = FrameLayout(context)
-    private val edge = EdgeColumn(context) { if (!stepBack()) leave() }
+    private val split = SplitView(context, emptyList(), onSelect = {}, onBack = { if (!stepBack()) leave() })
     private var screen = Screen.SOURCE
     private var returnTo: Screen? = null // From the sources.
     private var soundFrom = Screen.PRESETS // Sound keeps the left column of where it was opened.
@@ -77,11 +74,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         background = palette.panel()
         isClickable = true // Touches must not fall through to the map.
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
-        val panes = LinearLayout(context)
-        panes.addView(left, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
-        panes.addView(body, LayoutParams(0, MATCH_PARENT, 1f))
-        panes.addView(edge, LayoutParams(edge.baseWidth, MATCH_PARENT))
-        addView(panes, LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(split, LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     override fun onAttachedToWindow() {
@@ -151,11 +144,8 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             playerPage -> R.string.menu_audio
             else -> R.string.radio_title
         })
-        edge.back.visibility = INVISIBLE // A source is picked rather than backed out of.
-        edge.visibility = if (playing) GONE else VISIBLE // What is playing takes the whole width.
-        while (edge.childCount > 1) edge.removeViewAt(1) // The station list's scrollbar.
+        split.edgeShown = !playing // What is playing takes the whole width.
         showCategories(next)
-        body.removeAllViews()
         when (next) {
             Screen.SOURCE -> showSources()
             Screen.PRESETS -> showPresets()
@@ -185,7 +175,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                 rows += Category(R.string.audio_sound, R.drawable.ic_sound) to Screen.SOUND
             }
         }
-        val list = CategoryList(context, rows.map { it.first }) { index ->
+        split.categories(rows.map { it.first }) { index ->
             val chosen = rows[index].second
             // Not while the list is still handling the tap.
             if (chosen != null && chosen != screen) post {
@@ -193,15 +183,13 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                 show(chosen)
             }
         }
-        left.removeAllViews()
-        left.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val here = rows.indexOfFirst { it.second == next }
-        if (here > 0) list.select(here)
+        if (here > 0) split.select(here)
     }
 
     private fun showNowPlaying() {
         val view = NowPlayingView(context, u)
-        body.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        split.show(view, canGoBack = false)
         update = view::invalidate
     }
 
@@ -227,7 +215,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             setOnClickListener { audioOff() }
         }, LayoutParams(WRAP_CONTENT, px(8f)))
         column.addView(PagedView(context, pages, 0, tilePageHeight(u)) {}, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        body.addView(column)
+        split.show(column, canGoBack = false)
     }
 
     private fun sourceTile(icon: Int, name: Int, picked: Boolean, choose: (() -> Unit)?): View {
@@ -361,7 +349,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             }
             column.addView(line, LayoutParams(MATCH_PARENT, px(13f)).apply { topMargin = px(if (row == 0) 2.5f else 1f) })
         }
-        body.addView(column)
+        split.show(column, canGoBack = false)
         update = fill
         fill()
     }
@@ -398,23 +386,13 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
 
     private fun showSound(at: Int) {
         val row = metrics.rowHeight
-        val rows = ((metrics.height - metrics.barHeight - metrics.headroom) / row).coerceAtLeast(3)
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-        }
         val list = LinearLayout(context).apply { orientation = VERTICAL }
         fun rule() = list.addView(View(context).apply { setBackgroundColor(palette.rule) }, LayoutParams(MATCH_PARENT, 1))
         fun add(view: View) {
             list.addView(view, LayoutParams(MATCH_PARENT, row - 1))
             rule()
         }
-        fun redraw() {
-            val here = scroll.scrollY
-            body.removeAllViews()
-            while (edge.childCount > 1) edge.removeViewAt(1)
-            showSound(here)
-        }
+        fun redraw() = showSound(split.scrolledTo)
         rule()
         add(soundRow(R.string.sound_tone).apply { addView(chevron(false)) })
         add(soundRow(R.string.sound_balance))
@@ -440,14 +418,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                 })
             }
         }
-        scroll.addView(list)
-        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, rows * row + 1).apply { topMargin = metrics.headroom - 1 })
-        edge.back.visibility = GONE
-        edge.addView(
-            SplitView.ScrollColumn(context, scroll, u, row),
-            LayoutParams(MATCH_PARENT, rows * row).apply { topMargin = metrics.headroom },
-        )
-        scroll.post { scroll.scrollTo(0, at) }
+        split.show(list, at, rows = true, canGoBack = false)
     }
 
     private fun soundRow(name: Int) = LinearLayout(context).apply {
@@ -489,27 +460,14 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
 
     private fun showStations() {
         val row = metrics.rowHeight
-        val rows = ((metrics.height - metrics.barHeight - metrics.headroom) / row).coerceAtLeast(3)
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-        }
+        val holder = FrameLayout(context) // Filled again as stations come in.
         // The scan button stays put under the list.
         val button = label("", 5.5f).apply {
             gravity = Gravity.CENTER
             setBackgroundColor(palette.accent(70))
             setOnClickListener { if (Radio.scanning) Radio.stopScan() else Radio.scan(am) }
         }
-        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, (rows - 1) * row).apply { topMargin = metrics.headroom })
-        body.addView(button, FrameLayout.LayoutParams(MATCH_PARENT, row - 1).apply {
-            topMargin = metrics.headroom + (rows - 1) * row
-            marginStart = px(2.7f)
-        })
-        edge.back.visibility = GONE
-        edge.addView(
-            SplitView.ScrollColumn(context, scroll, u, row),
-            LayoutParams(MATCH_PARENT, rows * row).apply { topMargin = metrics.headroom },
-        )
+        split.show(holder, rows = true, canGoBack = false, footer = button)
 
         var shown: List<Any?>? = null
         val fill: () -> Unit = fill@{
@@ -541,10 +499,10 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                     LayoutParams(MATCH_PARENT, 1),
                 )
             }
-            val at = scroll.scrollY
-            scroll.removeAllViews()
-            scroll.addView(list)
-            scroll.post { scroll.scrollTo(0, at) }
+            val at = split.scrolledTo
+            holder.removeAllViews()
+            holder.addView(list)
+            holder.post { split.scrollContentTo(at) }
         }
         update = fill
         fill()

@@ -1,1 +1,1 @@
-Info: the Weather and Gauges tiles now match the Menu's, the weather pages keep clear of the camera cutout, and the MPG gauge is as wide as the gauges above it.
+Info and Audio keep clear of the camera cutout like the other pages: the weather and Audio pages are built on the same two-pane view as Setup. The Info tiles match the Menu's, and the MPG gauge is as wide as the gauges above it.

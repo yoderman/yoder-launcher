@@ -34,9 +34,11 @@ class SplitView(
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val scroll = ScrollView(context)
-    private val list: CategoryList
+    private var list: CategoryList
     private val column: ScrollColumn
     private val back: View
+    private val edge: EdgeColumn
+    private var footer: View? = null
 
     /** Holds the content and anything laid over it, such as a dialog. */
     val panel = FrameLayout(context)
@@ -56,13 +58,29 @@ class SplitView(
         panel.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(panel, LayoutParams(0, MATCH_PARENT, 1f))
 
-        val edge = EdgeColumn(context, onBack)
+        edge = EdgeColumn(context, onBack)
         back = edge.back
         edge.addView(column, LayoutParams(MATCH_PARENT, 0))
         addView(edge, LayoutParams(edge.baseWidth, MATCH_PARENT))
     }
 
     fun select(index: Int) = list.select(index)
+
+    /** Puts other categories in the left column, for a page whose list depends on what it shows. */
+    fun categories(categories: List<Category>, onSelect: (Int) -> Unit) {
+        removeView(list)
+        list = CategoryList(context, categories, onSelect)
+        addView(list, 0, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
+        // What is added after the screen was laid out has to be told where the camera cutout is.
+        list.requestApplyInsets()
+    }
+
+    /** False for a page that takes the column down the right edge as well. */
+    var edgeShown: Boolean
+        get() = edge.visibility == VISIBLE
+        set(value) {
+            edge.visibility = if (value) VISIBLE else GONE
+        }
 
     /** Back to the first page of categories, with the first one chosen. */
     fun reset() {
@@ -72,16 +90,28 @@ class SplitView(
 
     val scrolledTo get() = scroll.scrollY
 
+    fun scrollContentTo(y: Int) = scroll.scrollTo(0, y)
+
     /**
      * Replaces the right-hand content, scrolled to [at]. A list of rows ([rows]) starts level with
      * the categories and ends where their last whole row does. The first page of a category has no
-     * back button ([canGoBack]); a list opened from it keeps one.
+     * back button ([canGoBack]); a list opened from it keeps one. A [footer] stays put in the last
+     * row, under a list of rows that is then one shorter.
      */
-    fun show(content: View, at: Int = 0, rows: Boolean = false, canGoBack: Boolean = !rows) {
+    fun show(content: View, at: Int = 0, rows: Boolean = false, canGoBack: Boolean = !rows, footer: View? = null) {
         // One pixel more at each end than the categories take, for the rule above the first row.
         scroll.layoutParams = FrameLayout.LayoutParams(
-            MATCH_PARENT, if (rows) list.slots * list.rowHeight + 1 else MATCH_PARENT,
+            MATCH_PARENT,
+            if (rows) (list.slots - if (footer != null) 1 else 0) * list.rowHeight + 1 else MATCH_PARENT,
         ).apply { topMargin = if (rows) list.headroom - 1 else 0 }
+        this.footer?.let(panel::removeView)
+        this.footer = footer
+        if (footer != null) {
+            panel.addView(footer, FrameLayout.LayoutParams(MATCH_PARENT, list.rowHeight - 1).apply {
+                topMargin = list.headroom + (list.slots - 1) * list.rowHeight
+                marginStart = (u * 2.7f).roundToInt()
+            })
+        }
         // The scrollbar takes the rows the back button leaves it.
         back.visibility = if (canGoBack) VISIBLE else GONE
         column.layoutParams = LayoutParams(MATCH_PARENT, (list.slots - if (canGoBack) 1 else 0) * list.rowHeight).apply {
