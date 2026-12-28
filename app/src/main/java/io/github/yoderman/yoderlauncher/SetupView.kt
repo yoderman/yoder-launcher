@@ -3,6 +3,7 @@ package io.github.yoderman.yoderlauncher
 import android.annotation.SuppressLint
 import android.Manifest
 import android.app.Activity
+import android.bluetooth.BluetoothDevice
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -68,6 +69,10 @@ class SetupView(
         CONNECTING(R.string.wifi_connecting_title),
         NAVIGATION(R.string.row_navigation_settings),
         MAP_COLOR(R.string.map_color_title),
+        BLUETOOTH(R.string.setup_bluetooth), // BluetoothSetup's pages, which title themselves.
+        BLUETOOTH_DETAILED(R.string.row_detailed_settings),
+        BLUETOOTH_NAME(R.string.row_system_name),
+        VEHICLE(R.string.row_vehicle_adapter),
     }
 
     private val metrics = ScreenMetrics(context)
@@ -90,7 +95,7 @@ class SetupView(
         class Permission(val grant: Grant) : Row(grant.label)
         class Switch(label: Int, val on: Boolean, val enabled: Boolean = true, val flip: () -> Unit) : Row(label)
         class Fact(label: Int, val value: String) : Row(label)
-        class Link(label: Int, val enabled: Boolean = true, val follow: () -> Unit) : Row(label)
+        class Link(label: Int, val enabled: Boolean = true, val value: String? = null, val follow: () -> Unit) : Row(label)
         class Centred(val value: String) : Row(0)
     }
 
@@ -139,7 +144,7 @@ class SetupView(
         ),
         Section(
             Category(R.string.setup_bluetooth, R.drawable.ic_bluetooth),
-            listOf(Row.Page(R.string.row_registered_device), Row.Page(R.string.row_add_device), Row.Page(R.string.row_remove_device)),
+            emptyList(), // Made afresh from the device's state: see bluetoothRows.
         ),
         Section(
             Category(R.string.menu_audio, R.drawable.ic_music),
@@ -217,6 +222,22 @@ class SetupView(
     private var popup: View? = null
 
     private val wifi = Wifi(context)
+    private val bluetooth = Bluetooth(context)
+    private val phones = BluetoothSetup(context, bluetooth, object : BluetoothHost {
+        override fun title(text: CharSequence) = bar.setTitle(text.toString())
+        override fun content(view: View) {
+            full.removeAllViews()
+            full.addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        override fun dialog(message: String, vararg actions: View) {
+            this@SetupView.dialog(message, *actions)
+        }
+        override fun notice(message: Int, fades: Boolean) = this@SetupView.notice(message, fades)
+        override fun button(label: Int, action: () -> Unit): View = this@SetupView.button(label, action = action)
+        override fun dismiss() = this@SetupView.dismiss()
+        override fun toSetup() = open(Step.ROOT, listScroll)
+        override fun toAdapter() = open(Step.VEHICLE)
+    })
     private val full = FrameLayout(context) // The Wi-Fi pages that take the whole width.
     private var networks: NetworkList? = null
     private var choosing = false // The next network tapped shows its details.
@@ -242,6 +263,8 @@ class SetupView(
         customize.visibility = GONE
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
         installing.visibility = GONE
+        phones.onInfo = ::deviceInformation
+        phones.onChange = ::bluetoothChanged
         split.reset()
         MapUpdate.onProgress = {
             post {
@@ -281,6 +304,9 @@ class SetupView(
                 step == Step.THEME || step == Step.UPDATE_SETTINGS || step == Step.CLOCK -> open(Step.ROOT, listScroll)
             step == Step.LICENSE || step == Step.NOTICES -> open(Step.ABOUT, aboutScroll)
             step == Step.NETWORKS -> open(Step.ROOT)
+            step == Step.BLUETOOTH -> phones.back()
+            step == Step.BLUETOOTH_DETAILED || step == Step.VEHICLE -> open(Step.ROOT, listScroll)
+            step == Step.BLUETOOTH_NAME -> open(Step.BLUETOOTH_DETAILED)
             step == Step.NAVIGATION -> open(Step.ROOT, listScroll)
             step == Step.MAP_COLOR -> open(Step.NAVIGATION, naviScroll)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
@@ -307,7 +333,10 @@ class SetupView(
         shown = snapshot()
         val wide = next == Step.NETWORKS || next == Step.NAME || next == Step.PASSWORD || next == Step.CONNECTING ||
             next == Step.MAP_COLOR || next == Step.SOFTWARE || next == Step.UPDATE_SETTINGS ||
-            next == Step.DETAIL || next == Step.TERMS
+            next == Step.DETAIL || next == Step.TERMS || next == Step.BLUETOOTH ||
+            next == Step.BLUETOOTH_DETAILED || next == Step.BLUETOOTH_NAME
+        phones.showing = next == Step.BLUETOOTH
+        if (next != Step.BLUETOOTH) phones.leave()
         full.visibility = if (wide) VISIBLE else GONE
         if (!wide) full.removeAllViews()
         if (next != Step.NETWORKS) {
@@ -317,7 +346,8 @@ class SetupView(
         if (wide) {
             split.visibility = GONE
             customize.visibility = GONE
-            wideOpen(next, at)
+            // Its pages are put up by BluetoothSetup.
+            if (next != Step.BLUETOOTH) wideOpen(next, at)
             return
         }
         // This one page has the screen's whole width.
@@ -334,7 +364,9 @@ class SetupView(
                 Step.NETWORK -> details()
                 Step.NETWORKS, Step.NAME, Step.PASSWORD, Step.CONNECTING, Step.MAP_COLOR,
                 Step.SOFTWARE, Step.UPDATE_SETTINGS, Step.DETAIL, Step.TERMS,
+                Step.BLUETOOTH, Step.BLUETOOTH_DETAILED, Step.BLUETOOTH_NAME,
                 -> error("Not part of the two-pane view")
+                Step.VEHICLE -> vehicle()
                 Step.PERMISSIONS -> list(grants.map { Row.Permission(it) })
                 Step.THEME -> list(themeRows())
                 Step.NAVIGATION -> list(navigationRows)
@@ -347,7 +379,7 @@ class SetupView(
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
-                next == Step.CLOCK || next == Step.NAVIGATION,
+                next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE,
             canGoBack = next != Step.ROOT,
         )
     }
@@ -372,7 +404,124 @@ class SetupView(
         }
     }
 
-    private fun rows() = if (isWifi()) wifiRows() else sections[section].rows
+    private fun rows() = when {
+        isWifi() -> wifiRows()
+        isBluetooth() -> bluetoothRows()
+        else -> sections[section].rows
+    }
+
+    private fun isBluetooth() = sections[section].category.label == R.string.setup_bluetooth
+
+    private fun bluetoothRows(): List<Row> {
+        val on = bluetooth.on
+        return listOf(
+            Row.Link(R.string.row_registered_device, enabled = on) {
+                if (bluetooth.phones().isEmpty()) askToAdd() else showBluetooth(BluetoothSetup.Page.DEVICES)
+            },
+            Row.Link(R.string.row_add_device, enabled = on) { showBluetooth(BluetoothSetup.Page.ADD) },
+            Row.Link(R.string.row_remove_device, enabled = on) { showBluetooth(BluetoothSetup.Page.REMOVE) },
+            Row.Link(R.string.row_vehicle_adapter, enabled = on, value = vehicleState().takeIf { bluetooth.vehicleAddress != null }) {
+                if (bluetooth.vehicleAddress == null) {
+                    showBluetooth(BluetoothSetup.Page.ADAPTER)
+                } else {
+                    listScroll = split.scrolledTo
+                    open(Step.VEHICLE)
+                }
+            },
+            Row.Link(R.string.row_detailed_settings) {
+                listScroll = split.scrolledTo
+                open(Step.BLUETOOTH_DETAILED)
+            },
+        )
+    }
+
+    private fun showBluetooth(page: BluetoothSetup.Page) {
+        if (step == Step.ROOT) listScroll = split.scrolledTo
+        open(Step.BLUETOOTH)
+        phones.open(page)
+    }
+
+    private fun askToAdd() {
+        dialog(
+            context.getString(R.string.bt_none_registered),
+            button(R.string.update_yes) {
+                dismiss()
+                showBluetooth(BluetoothSetup.Page.ADD)
+            },
+            button(R.string.update_no, action = ::dismiss),
+        )
+    }
+
+    private fun vehicleState() = context.getString(
+        when (VehicleLink.state) {
+            VehicleLink.State.CONNECTED -> R.string.wifi_connected
+            VehicleLink.State.CONNECTING -> R.string.wifi_associating
+            else -> R.string.bt_not_connected
+        },
+    )
+
+    /** The vehicle adapter's own page, which keeps it apart from the phones. */
+    private fun vehicle() = column().apply {
+        addView(list(listOf(
+            Row.Switch(R.string.row_auto_connect, bluetooth.vehicleAuto) {
+                bluetooth.vehicleAuto = !bluetooth.vehicleAuto
+                VehicleLink.restart(context)
+                open(Step.VEHICLE)
+            },
+            Row.Fact(R.string.row_status, vehicleState()),
+            Row.Fact(R.string.row_device_name, bluetooth.vehicleName),
+            Row.Fact(R.string.row_bluetooth_address, bluetooth.vehicleAddress ?: "–"),
+        )))
+        val actions = buttons(
+            button(R.string.bt_change_adapter) { showBluetooth(BluetoothSetup.Page.ADAPTER) },
+            button(R.string.bt_remove_adapter) {
+                dialog(
+                    context.getString(R.string.bt_remove_confirm, bluetooth.vehicleName),
+                    button(R.string.update_yes) {
+                        dismiss()
+                        phones.removeAdapter()
+                        open(Step.ROOT, listScroll)
+                    },
+                    button(R.string.update_no, action = ::dismiss),
+                )
+            },
+        ).apply { setPadding(px(3.7f), px(3.3f), px(3.7f), 0) }
+        addView(actions)
+    }
+
+    private fun deviceInformation(device: BluetoothDevice) {
+        full.removeAllViews()
+        full.addView(
+            wholePage(list(listOf(
+                Row.Fact(R.string.row_device_name, bluetooth.nameOf(device)),
+                Row.Fact(R.string.row_bluetooth_address, device.address),
+                Row.Fact(R.string.row_profiles, ""),
+                Row.Centred(bluetooth.profiles(device)),
+            )).apply { setPadding(px(2.7f), metrics.headroom - 1, 0, 0) }),
+            LayoutParams(MATCH_PARENT, MATCH_PARENT),
+        )
+    }
+
+    private fun bluetoothSettings() = list(
+        listOf(
+            Row.Switch(R.string.row_bluetooth_power, bluetooth.on) {
+                if (!bluetooth.setOn(!bluetooth.on)) notice(R.string.wifi_refused)
+            },
+            Row.Link(R.string.row_system_name, enabled = bluetooth.on, value = bluetooth.name + "  ›") {
+                open(Step.BLUETOOTH_NAME)
+            },
+            Row.Fact(R.string.row_bluetooth_address, bluetooth.address),
+        ),
+    ).apply { setPadding(px(2.7f), metrics.headroom - 1, 0, 0) }
+
+    private fun bluetoothChanged() {
+        if (!isShown || popup != null) return
+        when {
+            step == Step.ROOT && isBluetooth() -> open(Step.ROOT, split.scrolledTo)
+            step == Step.VEHICLE || step == Step.BLUETOOTH_DETAILED -> open(step, split.scrolledTo)
+            step == Step.BLUETOOTH -> phones.refresh()
+        }
+    }
 
     private fun isWifi() = sections[section].category.label == R.string.setup_wifi
 
@@ -442,7 +591,10 @@ class SetupView(
                 if (row.enabled) setOnClickListener { row.flip() } else alpha = DIM
             }
             is Row.Fact -> addView(text(row.value, 5f))
-            is Row.Link -> if (row.enabled) setOnClickListener { row.follow() } else alpha = DIM
+            is Row.Link -> {
+                row.value?.let { addView(text(it, 4.4f)) }
+                if (row.enabled) setOnClickListener { row.follow() } else alpha = DIM
+            }
             is Row.Centred -> error("Drawn above")
         }
     }
@@ -531,6 +683,14 @@ class SetupView(
                 ) { connect(if (it.isEmpty()) Security.OPEN else security, it) }
             }
             Step.MAP_COLOR -> mapColours()
+            Step.BLUETOOTH_DETAILED -> wholePage(bluetoothSettings())
+            Step.BLUETOOTH_NAME -> Keyboard(
+                context, context.getString(R.string.bt_enter_name), secret = false,
+                longEnough = { it.isNotBlank() }, ::back,
+            ) {
+                if (!bluetooth.setName(it)) notice(R.string.wifi_refused)
+                open(Step.BLUETOOTH_DETAILED)
+            }
             Step.SOFTWARE -> wholePage(software())
             Step.UPDATE_SETTINGS -> wholePage(updateSettings())
             Step.DETAIL -> wholePage(notes(), footer(button(R.string.update_ok) { open(Step.TERMS) }))
@@ -742,6 +902,8 @@ class SetupView(
             addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
         }
         context.registerReceiver(wifiChanges, changes)
+        phones.register()
+        VehicleLink.onChange = ::bluetoothChanged
         val drives = IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_EJECT)
             addAction(Intent.ACTION_MEDIA_UNMOUNTED)
@@ -756,12 +918,17 @@ class SetupView(
     // A message lies outside this view, so it has to be taken away with it.
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (changedView === this && visibility != VISIBLE) dismiss()
+        if (changedView === this && visibility != VISIBLE) {
+            dismiss()
+            // Nothing is searched for or paired behind another page.
+            if (step == Step.BLUETOOTH) phones.leave()
+        }
     }
 
     override fun onDetachedFromWindow() {
         dismiss()
         context.unregisterReceiver(wifiChanges)
+        phones.unregister()
         context.unregisterReceiver(driveChanges)
         removeCallbacks(rescan)
         super.onDetachedFromWindow()
@@ -795,6 +962,7 @@ class SetupView(
 
     fun onPermissionAnswer(permissions: Array<out String>, results: IntArray) {
         refreshPermissions()
+        if (step == Step.BLUETOOTH) phones.permissionAnswered()
         // Refused without a question being shown means Android has stopped asking: only settings can grant it.
         val silenced = results.isNotEmpty() && results.all { it != PackageManager.PERMISSION_GRANTED } &&
             permissions.none { (context as Activity).shouldShowRequestPermissionRationale(it) }

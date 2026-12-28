@@ -1,2 +1,1 @@
-Opens on Home. The radio card shows band and frequency, call letters and name, and song. Station pictures from the Yoder/Stations folder, or Choose picture in the Station List.
-Cards and menu tiles have a checkerboard texture, closer to Toyota's.
+Setup > Bluetooth works: Registered Device, Add New Device, Remove Device and Detailed Settings, plus a Vehicle Adapter page for the ELM327, kept apart from the phones. Calling isn't built yet.

@@ -203,6 +203,7 @@ class MapActivity : Activity() {
         menu = newMenu()
         homeBar = newHomeBar()
         statusCluster = StatusCluster(this)
+        VehicleLink.restart(applicationContext)
         setup = newSetup()
         apps = newApps()
         audio = newAudio()
