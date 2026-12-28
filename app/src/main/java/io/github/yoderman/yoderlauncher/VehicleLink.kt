@@ -10,9 +10,10 @@ import java.io.IOException
 import java.util.UUID
 
 /**
- * Keeps the line to the ELM327 open while Auto Connect is on. Nothing reads the car through it yet:
- * it is asked for the battery voltage now and then, to know it is still there. An adapter talks to
- * one app at a time, so switching Auto Connect off leaves it free for another.
+ * Keeps the line to the ELM327 open while Auto Connect is on. The car is only read while the Gauges
+ * page is showing ([watching]); otherwise the adapter is asked for the battery voltage now and then,
+ * to know it is still there. An adapter talks to one app at a time, so switching Auto Connect off
+ * leaves it free for another.
  */
 @SuppressLint("MissingPermission", "StaticFieldLeak") // Holds the application's context only.
 object VehicleLink {
@@ -24,6 +25,34 @@ object VehicleLink {
 
     /** Told on the main thread when [state] changes. */
     var onChange: () -> Unit = {}
+
+    /** What the gauges last read. A null is something the car didn't answer. Temperatures are Celsius. */
+    data class Readings(
+        val coolant: Int? = null,
+        val intake: Int? = null,
+        val rpm: Int? = null,
+        val battery: Double? = null,
+        val mpg: Double? = null,
+        val trans: List<Trans> = listOf(Trans(), Trans()),
+    )
+
+    /** One transmission temperature tile: which probe it read, and what came back. */
+    data class Trans(val probe: Int = -1, val celsius: Double? = null, val answer: String = "")
+
+    @Volatile
+    var readings = Readings()
+        private set
+
+    /** True while something shows the readings. */
+    @Volatile
+    var watching = false
+
+    /** Which of [Obd.probes] each of the two transmission tiles reads. */
+    @Volatile
+    var probes = listOf(0, 1)
+
+    /** Told on the main thread when [readings] changes. */
+    var onReadings: () -> Unit = {}
 
     private var worker: Thread? = null
     private var socket: BluetoothSocket? = null
@@ -69,10 +98,24 @@ object VehicleLink {
                     bluetooth.adapter?.cancelDiscovery()
                     line.connect()
                     ask(line, "ATZ")
+                    // No echo, line feeds, spaces or headers, and let it find the car's protocol.
+                    for (command in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) ask(line, command)
                     set(State.CONNECTED, me)
+                    var turn = 0
+                    var waited = CHECK_MILLIS
                     while (!me.isInterrupted) {
-                        Thread.sleep(CHECK_MILLIS)
-                        ask(line, "ATRV")
+                        if (watching) {
+                            read(line, turn++)
+                            waited = 0
+                            Thread.sleep(PAUSE_MILLIS)
+                        } else {
+                            if (waited >= CHECK_MILLIS) {
+                                ask(line, "ATRV")
+                                waited = 0
+                            }
+                            Thread.sleep(IDLE_MILLIS)
+                            waited += IDLE_MILLIS
+                        }
                     }
                 }
             } catch (e: IOException) {
@@ -91,8 +134,46 @@ object VehicleLink {
         }
     }
 
+    /**
+     * Speed and air flow are read every time, for a lively MPG, and one of the slower things after
+     * them in turn.
+     */
+    private fun read(line: BluetoothSocket, turn: Int) {
+        fun bytes(command: String, size: Int) =
+            Obd.data(ask(line, command), command)?.takeIf { it.size >= size }
+
+        val kph = bytes("010D", 1)?.get(0)
+        val air = bytes("0110", 2)?.let { (it[0] * 256 + it[1]) / 100.0 }
+        var next = readings.copy(mpg = if (kph == null || air == null) null else Obd.mpg(kph, air))
+        publish(next)
+        next = when (turn % 6) {
+            0 -> next.copy(rpm = bytes("010C", 2)?.let { (it[0] * 256 + it[1]) / 4 })
+            1 -> next.copy(coolant = bytes("0105", 1)?.let { it[0] - 40 })
+            2 -> next.copy(intake = bytes("010F", 1)?.let { it[0] - 40 })
+            3 -> next.copy(battery = ask(line, "ATRV").filter { it.isDigit() || it == '.' }.toDoubleOrNull())
+            else -> {
+                val tile = turn % 6 - 4
+                val chosen = probes[tile]
+                val probe = Obd.probes[chosen]
+                val answer = ask(line, probe.command)
+                val celsius = Obd.data(answer, probe.command)?.let { Obd.temperature(probe, it) }
+                val trans = next.trans.toMutableList()
+                trans[tile] = Trans(chosen, celsius, answer.replace('\r', ' ').trim())
+                next.copy(trans = trans)
+            }
+        }
+        publish(next)
+    }
+
+    private fun publish(next: Readings) {
+        if (next == readings) return
+        readings = next
+        main.post { onReadings() }
+    }
+
     /** Sends a command and reads up to the prompt that ends every answer. */
-    private fun ask(line: BluetoothSocket, command: String) {
+    private fun ask(line: BluetoothSocket, command: String): String {
+        val answer = StringBuilder()
         line.outputStream.write("$command\r".toByteArray())
         line.outputStream.flush()
         // Reading blocks for ever on a silent line, so closing it is what gives up.
@@ -103,10 +184,12 @@ object VehicleLink {
                 val next = line.inputStream.read()
                 if (next == -1) throw IOException("closed")
                 if (next == '>'.code) break
+                answer.append(next.toChar())
             }
         } finally {
             main.removeCallbacks(giveUp)
         }
+        return answer.toString()
     }
 
     private fun set(next: State, from: Thread? = null) {
@@ -114,8 +197,12 @@ object VehicleLink {
             if (from != null && from !== worker) return
             if (state == next) return
             state = next
+            if (next != State.CONNECTED) readings = Readings() // Old numbers would pass for live ones.
         }
-        main.post { onChange() }
+        main.post {
+            onChange()
+            onReadings()
+        }
     }
 
     private fun close(line: BluetoothSocket?) {
@@ -129,5 +216,7 @@ object VehicleLink {
     private val SERIAL = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private const val CHECK_MILLIS = 10_000L
     private const val RETRY_MILLIS = 20_000L
-    private const val ANSWER_MILLIS = 6_000L
+    private const val ANSWER_MILLIS = 12_000L // The first question waits for the adapter to find the protocol.
+    private const val PAUSE_MILLIS = 50L
+    private const val IDLE_MILLIS = 250L
 }

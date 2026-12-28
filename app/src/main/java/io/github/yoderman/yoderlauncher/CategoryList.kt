@@ -19,7 +19,7 @@ import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** An [inert] one is listed but does nothing yet. */
+/** An [inert] one is listed but does nothing yet. An [icon] of 0 is none. */
 class Category(val label: Int, val icon: Int, val inert: Boolean = false)
 
 /**
@@ -104,12 +104,13 @@ class CategoryList(context: Context, private val categories: List<Category>, pri
         val size = (u * 6).roundToInt()
         addView(ImageView(context).apply {
             setImageResource(category.icon)
+            if (category.icon == 0) visibility = View.GONE
         }, LinearLayout.LayoutParams(size, size))
         addView(AppText(context).apply {
             setText(category.label)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
             setSingleLine()
-            setPadding((u * 2.4f).roundToInt(), 0, 0, 0)
+            setPadding(if (category.icon == 0) 0 else (u * 2.4f).roundToInt(), 0, 0, 0)
         })
         if (!category.inert) setOnClickListener { select(index) }
         mark(this, index == selected)

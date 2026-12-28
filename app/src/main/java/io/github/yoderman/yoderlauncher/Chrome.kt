@@ -81,7 +81,7 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
 
     fun setTitle(title: Int) = label.setText(title)
 
-    fun setTitle(title: String) {
+    fun setTitle(title: CharSequence) {
         label.text = title
     }
 

@@ -62,8 +62,8 @@ import kotlin.math.roundToInt
 class MapActivity : Activity() {
     /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles; APPS the picked apps;
      * AUDIO the sound sources and the radio;
-     * DISPLAY the screen's own settings. */
-    private enum class Page { MAP, HOME, MENU, SETUP, APPS, AUDIO, DISPLAY }
+     * DISPLAY the screen's own settings; INFO the weather and the gauges. */
+    private enum class Page { MAP, HOME, MENU, SETUP, APPS, AUDIO, DISPLAY, INFO }
 
     private var page = Page.MAP
     private lateinit var homeBar: View
@@ -108,6 +108,7 @@ class MapActivity : Activity() {
     private lateinit var apps: AppsView
     private lateinit var audio: AudioView
     private lateinit var displayPage: DisplayView
+    private lateinit var info: InfoView
     private lateinit var root: FrameLayout
     private var blackout: View? = null // Over everything while the screen is off.
     private val dayNightClock = object : Runnable {
@@ -208,6 +209,7 @@ class MapActivity : Activity() {
         apps = newApps()
         audio = newAudio()
         displayPage = newDisplay()
+        info = newInfo()
         homeLayout = HomeLayout.load(this)
         home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
@@ -231,6 +233,7 @@ class MapActivity : Activity() {
             addView(apps, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(audio, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(displayPage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(info, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         }
         setContentView(root)
@@ -297,7 +300,10 @@ class MapActivity : Activity() {
             apps.open()
             showPage(Page.APPS)
         },
-        MenuItem(R.string.menu_info, R.drawable.ic_info),
+        MenuItem(R.string.menu_info, R.drawable.ic_info) {
+            info.open()
+            showPage(Page.INFO)
+        },
         MenuItem(R.string.menu_setup, R.drawable.ic_gear) {
             setup.reset()
             showPage(Page.SETUP)
@@ -381,6 +387,12 @@ class MapActivity : Activity() {
 
     private fun newApps() = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
+    private fun newInfo() = InfoView(
+        this,
+        position = { lastFix?.let { it.latitude to it.longitude } ?: DayNight.lastPosition(this) },
+        leave = { showPage(Page.MENU) },
+    ).apply { visibility = View.GONE }
+
     private fun newAudio() = AudioView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
     /** Builds every view that has the theme's colours again. */
@@ -393,6 +405,10 @@ class MapActivity : Activity() {
         homeBar = newHomeBar().also { replace(homeBar, it) }
         apps = newApps().also { replace(apps, it) }
         audio = newAudio().also { replace(audio, it) }
+        val oldInfo = info
+        info = newInfo()
+        replace(oldInfo, info)
+        info.takeOver(oldInfo)
         val oldDisplay = displayPage
         displayPage = newDisplay()
         replace(oldDisplay, displayPage)
@@ -456,7 +472,9 @@ class MapActivity : Activity() {
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
         val overTheMap = next == Page.MENU || next == Page.SETUP || next == Page.APPS || next == Page.AUDIO ||
-            next == Page.DISPLAY
+            next == Page.DISPLAY || next == Page.INFO
+        info.visibility = if (next == Page.INFO) View.VISIBLE else View.GONE
+        info.showing(next == Page.INFO && started)
         apps.visibility = if (next == Page.APPS) View.VISIBLE else View.GONE
         audio.visibility = if (next == Page.AUDIO) View.VISIBLE else View.GONE
         val noMap = overTheMap || (next == Page.HOME && homeLayout.navigation == null)
@@ -481,6 +499,7 @@ class MapActivity : Activity() {
             Page.SETUP -> setup.back()
             Page.APPS -> if (!apps.stepBack()) showPage(Page.MENU)
             Page.AUDIO -> if (!audio.stepBack()) showPage(Page.MENU)
+            Page.INFO -> if (!info.stepBack()) showPage(Page.MENU)
             Page.MENU -> showPage(Page.HOME)
             Page.HOME -> showPage(Page.MAP)
             // A home app has nowhere to go back to.
@@ -1050,6 +1069,7 @@ class MapActivity : Activity() {
         NowPlaying.start(this)
         started = true
         startPositionUpdates()
+        info.showing(page == Page.INFO)
         SpeedVolumeService.sync(this)
     }
 
@@ -1081,6 +1101,7 @@ class MapActivity : Activity() {
 
     override fun onStop() {
         started = false
+        info.showing(false)
         statusCluster.stop()
         NowPlaying.stop()
         locationManager.removeUpdates(positionListener)
