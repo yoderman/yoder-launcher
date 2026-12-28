@@ -58,7 +58,6 @@
     <string name="customize_layout_question">¿Qué diseño de pantalla de inicio quieres usar?</string>
     <string name="customize_area">Selecciona el área de la pantalla de inicio.</string>
     <string name="customize_chosen">: %1$s</string>
-    <string name="widget_weather_note">Aún sin conexión</string>
     <string name="setup_general">General</string>
     <string name="software_update">Actualización de software</string>
     <string name="update_detail">Detalle de la actualización</string>
@@ -368,4 +367,16 @@
     <string name="phone_no_phone">No hay ningún teléfono conectado.</string>
     <string name="map_navy">Azul marino</string>
     <string name="map_near_black">Casi negro</string>
+    <string name="gps_speed">Velocidad</string>
+    <string name="gps_altitude">Altitud</string>
+    <string name="gps_pitch">Cabeceo</string>
+    <string name="gps_roll">Balanceo</string>
+    <string name="gps_left">I</string>
+    <string name="gps_right">D</string>
+    <string name="gps_hold_level">Mantener para nivelar</string>
+    <string name="gps_level_set">Nivel ajustado</string>
+    <string name="gps_level_moving">Detenga en suelo plano para nivelar</string>
+    <string name="gps_no_accelerometer">Sin lectura del acelerómetro</string>
+    <string name="phone_not_connected">El teléfono no está conectado</string>
+    <string name="phone_add_tile">Toque para añadir\nun favorito</string>
 </resources>

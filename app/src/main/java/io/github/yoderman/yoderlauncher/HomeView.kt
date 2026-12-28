@@ -9,8 +9,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextClock
 import kotlin.math.roundToInt
 
@@ -31,6 +29,17 @@ enum class Widget(val label: Int) {
     PHONE(R.string.menu_phone),
     WEATHER(R.string.widget_weather),
     CLOCK(R.string.row_clock),
+    GPS(R.string.widget_gps),
+}
+
+/** What Home's cards ask of the screen around them. */
+interface HomeActions {
+    fun openPermissions()
+    fun openPlaying()
+    fun openWeather()
+    fun openPhone(name: String?, contacts: Boolean)
+    fun position(): Pair<Double, Double>?
+    fun message(text: String)
 }
 
 private val LEFT_AND_RIGHT = listOf(Slot.LEFT_HALF, Slot.RIGHT_HALF)
@@ -99,7 +108,7 @@ data class HomeLayout(val split: Split, val widgets: Map<Slot, Widget>) {
             val kept = widgets[slot]
             if (slot !in filled && kept != null && kept != Widget.NAVIGATION) filled[slot] = kept
         }
-        val spare = (widgets.values + listOf(Widget.AUDIO, Widget.WEATHER, Widget.CLOCK, Widget.PHONE))
+        val spare = (widgets.values + listOf(Widget.AUDIO, Widget.WEATHER, Widget.CLOCK, Widget.PHONE, Widget.GPS))
             .distinct().filter { it != Widget.NAVIGATION && it !in filled.values }.iterator()
         for (slot in next.slots) if (slot !in filled) filled[slot] = spare.next()
         return HomeLayout(next, filled)
@@ -145,8 +154,7 @@ data class HomeLayout(val split: Split, val widgets: Map<Slot, Widget>) {
 
 /** The cards of a [HomeLayout]. The map's half is left empty and untouched. */
 @SuppressLint("ViewConstructor") // Only ever built in code.
-class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit, openAudio: () -> Unit) :
-    FrameLayout(context) {
+class HomeView(context: Context, layout: HomeLayout, private val actions: HomeActions) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val cells = mutableListOf<View>()
@@ -183,7 +191,7 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
                 cells.add(this)
                 isClickable = true
                 setPadding(gap, above, gap, below)
-                val face = if (widget == Widget.AUDIO) AudioCard(context, u, openPermissions, openAudio) else card(widget, narrow = right - x < u * 70)
+                val face = face(widget, narrow = right - x < u * 70)
                 addView(face, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             addView(cell, LayoutParams(right - x, bottom - y).apply {
@@ -211,56 +219,24 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
         addView(line, LayoutParams(thick, areaHeight).apply { leftMargin = start })
     }
 
-    private fun card(widget: Widget, narrow: Boolean) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    private fun face(widget: Widget, narrow: Boolean): View = when (widget) {
+        Widget.NAVIGATION -> View(context) // The map itself; never asked for.
+        Widget.AUDIO -> AudioCard(context, u, actions::openPermissions, actions::openPlaying)
+        Widget.WEATHER -> WeatherCard(context, u, actions::position, actions::openWeather)
+        Widget.PHONE -> PhoneCard(context, u, actions::openPhone, actions::message)
+        Widget.GPS -> GpsCard(context, u, actions::message)
+        Widget.CLOCK -> clock(narrow)
+    }
+
+    private fun clock(narrow: Boolean) = FrameLayout(context).apply {
         background = CardDrawable(u)
-        val pad = (u * if (narrow) 2.2f else 3f).roundToInt()
-        setPadding(pad, pad, pad, pad)
-        when (widget) {
-            Widget.NAVIGATION -> {} // The map itself; no card.
-            Widget.PHONE -> {
-                addView(text(R.string.menu_phone, 5f))
-                addView(centred(icon(R.drawable.ic_phone, 12f)), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                addView(text(R.string.widget_weather_note, 3.9f))
-            }
-            Widget.CLOCK -> {
-                val time = TextClock(context).apply {
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
-                    setTextColor(palette.ink)
-                    includeFontPadding = false
-                    typeface = resources.getFont(R.font.yoder_sans_regular)
-                    General.apply(this, "h:mm a", "H:mm")
-                }
-                addView(centred(time), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            }
-            Widget.AUDIO -> {} // [AudioCard] instead.
-            Widget.WEATHER -> {
-                addView(text(R.string.widget_weather, 5f))
-                val reading = LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(icon(R.drawable.ic_sun, 12f))
-                    addView(text(R.string.widget_weather_temperature, 8f).apply { setPadding(pad, 0, 0, 0) })
-                }
-                addView(reading, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                addView(text(R.string.widget_weather_note, 3.9f))
-            }
+        val time = TextClock(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
+            setTextColor(palette.ink)
+            includeFontPadding = false
+            typeface = resources.getFont(R.font.yoder_sans_regular)
+            General.apply(this, "h:mm a", "H:mm")
         }
-    }
-
-    private fun text(label: Int, size: Float) = AppText(context).apply {
-        setText(label)
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, u * size)
-        setTextColor(palette.ink)
-        includeFontPadding = false
-    }
-
-    private fun icon(image: Int, size: Float) = ImageView(context).apply {
-        setImageResource(image)
-        setColorFilter(palette.icon)
-        layoutParams = LinearLayout.LayoutParams((u * size).roundToInt(), (u * size).roundToInt())
-    }
-
-    private fun centred(view: View) = FrameLayout(context).apply {
-        addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        addView(time, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 }
