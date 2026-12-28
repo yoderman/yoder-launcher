@@ -1,2 +1,2 @@
-Speed limits: a US speed limit sign shows while driving where the limit is known. It needs the new Colorado speed limit file: turn on Download Maps and update.
-Audio: Select Audio Source no longer has a back button.
+Speed limit sign: lighter, in Yoder Sans, closer to Toyota's. It shows on the full map and Home's map.
+Navigation settings: Speed Limit Display turns the sign on or off.

@@ -192,6 +192,7 @@ class SetupView(
             naviScroll = split.scrolledTo
             open(Step.MAP_COLOR)
         },
+        Row.Toggle(R.string.navi_speed_limit, on = SpeedSign.shown(context)) { SpeedSign.setShown(context, it) },
         Row.Toggle(R.string.navi_animation, on = true),
         Row.Toggle(R.string.navi_dynamic_route, on = true),
         Row.Toggle(R.string.navi_weather, on = true),

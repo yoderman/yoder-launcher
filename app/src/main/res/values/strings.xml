@@ -258,6 +258,7 @@
         <item>NW</item>
     </string-array>
     <string name="map_color_title">Map Color Customization</string>
+    <string name="navi_speed_limit">Speed Limit Display</string>
     <string name="map_style_1">Style 1</string>
     <string name="map_style_2">Style 2</string>
     <string name="map_style_3">Style 3</string>
