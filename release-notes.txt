@@ -1,1 +1,1 @@
-Behind-the-scenes groundwork for new styles. Nothing should look different.
+The trans temp scan now lists every kind of reply, including refusals and errors, accepts long replies, and says when it has finished.
