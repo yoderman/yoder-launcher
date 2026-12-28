@@ -34,6 +34,13 @@ class MapBlur(context: Context, private val map: MapView) : View(context) {
     private var soft: Piece? = null
     private var strong: Piece? = null
 
+    /** How far what is blurred behind has slid sideways; the blur is cut to match, over the unmoved map. */
+    var shift = 0f
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private var pending = false
     private var busy = false
     private var startedAt = 0L
@@ -151,8 +158,15 @@ class MapBlur(context: Context, private val map: MapView) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        soft?.let { canvas.drawBitmap(it.bitmap, it.from, it.to, softPaint) }
-        strong?.let { canvas.drawBitmap(it.bitmap, it.from, it.to, strongPaint) }
+        soft?.let { draw(canvas, it, softPaint) }
+        strong?.let { draw(canvas, it, strongPaint) }
+    }
+
+    private fun draw(canvas: Canvas, piece: Piece, paint: Paint) {
+        canvas.save()
+        canvas.clipRect(piece.to.left + shift, piece.to.top.toFloat(), piece.to.right + shift, piece.to.bottom.toFloat())
+        canvas.drawBitmap(piece.bitmap, piece.from, piece.to, paint)
+        canvas.restore()
     }
 
     fun release() {

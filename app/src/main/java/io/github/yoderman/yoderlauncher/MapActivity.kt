@@ -1,6 +1,8 @@
 package io.github.yoderman.yoderlauncher
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -26,6 +28,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -67,6 +70,7 @@ class MapActivity : Activity() {
     private enum class Page { MAP, HOME, MENU, SETUP, APPS, AUDIO, DISPLAY, INFO, PHONE }
 
     private var page = Page.MAP
+    private var slide: ValueAnimator? = null // Between Home and the menu or the full screen map.
     private lateinit var homeBar: View
     private lateinit var homeButton: View
     private lateinit var mapView: MapView
@@ -83,6 +87,8 @@ class MapActivity : Activity() {
     private var mapLook: MapLook? = null // What the map was last coloured as.
     private var styleRequest = 0 // Tells one reading of the map's style from the next.
     private var shownTop = 0.0 // The camera's top padding, as last asked for.
+    private var shownLeft = 0.0 // The map's padding at the sides, likewise.
+    private var shownRight = 0.0
     private lateinit var metrics: ScreenMetrics
     private lateinit var rail: MapRail
     private lateinit var blur: MapBlur
@@ -429,6 +435,7 @@ class MapActivity : Activity() {
 
     /** Builds every view that has the theme's colours again. */
     private fun retheme() {
+        slide?.end() // Its views are about to be replaced.
         val oldSetup = setup
         setup = newSetup()
         replace(oldSetup, setup)
@@ -495,6 +502,13 @@ class MapActivity : Activity() {
     }
 
     private fun showPage(next: Page) {
+        slide?.end()
+        val from = page
+        // Nothing moves before the screen is first laid out.
+        val animate = General.animation(this) && root.isLaidOut
+        val menuSlides = animate && ((from == Page.HOME && next == Page.MENU) || (from == Page.MENU && next == Page.HOME))
+        val mapOpens = animate && from == Page.HOME && next == Page.MAP
+        val mapCloses = animate && from == Page.MAP && next == Page.HOME
         if (next == Page.HOME) refreshHome()
         speedSign.refresh() // Setup may have switched it.
         page = next
@@ -522,11 +536,118 @@ class MapActivity : Activity() {
         (home as HomeView).recolour()
         showBlur()
         if (overTheMap) {
-            if (next == Page.MENU) showView() // The car shows, centred, behind the tiles.
-            return
+            // From Home the map stays put. Otherwise the car shows, centred, behind the tiles.
+            if (next == Page.MENU && (from != Page.HOME || arriving?.isRunning == true)) showView()
+        } else {
+            layoutMapControls()
+            showView(glide = mapOpens || mapCloses) // The car's place on the screen differs between the two map pages.
         }
-        layoutMapControls()
-        showView() // The car's place on the screen differs between the two map pages.
+        when {
+            menuSlides -> slideMenu(opening = next == Page.MENU)
+            mapOpens -> slideToMap()
+            mapCloses -> slideFromMap()
+        }
+    }
+
+    /** Runs [step] from 0 to 1, then [done], which also runs if the slide is cut short. */
+    private fun slide(step: (Float) -> Unit, done: () -> Unit) {
+        step(0f)
+        slide = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SLIDE_MILLIS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { step(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    slide = null
+                    done()
+                }
+            })
+            start()
+        }
+    }
+
+    /**
+     * The menu is the page to the right of Home: Home's cards and button strip leave to the left as the tiles
+     * come in. The map stays put, and the menu's dimming fades in over it.
+     */
+    private fun slideMenu(opening: Boolean) {
+        val homeHasMap = homeLayout.navigation != null
+        home.visibility = View.VISIBLE
+        homeBar.visibility = View.VISIBLE
+        menu.visibility = View.VISIBLE
+        rail.visibility = if (homeHasMap) View.VISIBLE else View.GONE
+        mapControls.visibility = if (homeHasMap) View.VISIBLE else View.INVISIBLE
+        showBlur(Page.HOME)
+        val moving = listOf(home, rail)
+        moving.forEach { it.setLayerType(View.LAYER_TYPE_HARDWARE, null) }
+        slide({ part ->
+            val shown = if (opening) part else 1f - part
+            val x = -shown * metrics.width
+            moving.forEach { it.translationX = x }
+            blur.shift = x
+            mapControls.alpha = 1f - shown
+            menu.reveal(shown)
+        }) {
+            moving.forEach {
+                it.translationX = 0f
+                it.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+            blur.shift = 0f
+            mapControls.alpha = 1f
+            menu.reveal(1f)
+            if (opening) {
+                home.visibility = View.GONE
+                homeBar.visibility = View.GONE
+                rail.visibility = View.GONE
+                mapControls.visibility = View.INVISIBLE
+            } else {
+                menu.visibility = View.GONE
+            }
+            showBlur()
+        }
+    }
+
+    /** Home's cards are gone at once; then its title bar leaves upwards and the map's strip comes in. */
+    private fun slideToMap() {
+        homeBar.visibility = View.VISIBLE
+        homeButton.visibility = View.INVISIBLE
+        slide({ moveBarAndRail(it) }) {
+            moveBarAndRail(1f)
+            rail.translationX = 0f
+            blur.shift = 0f
+            homeBar.translationY = 0f
+            homeBar.visibility = View.GONE
+            homeButton.visibility = View.VISIBLE
+        }
+    }
+
+    /** The other way round: the cards appear once the title bar is down and the strip has left. */
+    private fun slideFromMap() {
+        home.visibility = View.INVISIBLE
+        layoutRail(onHome = false) // Where it was, until it has left.
+        rail.visibility = View.VISIBLE
+        statusCluster.overMap = true
+        showBlur(Page.MAP)
+        slide({ moveBarAndRail(1f - it) }) {
+            moveBarAndRail(0f)
+            statusCluster.background?.alpha = 255
+            statusCluster.overMap = false
+            rail.translationX = 0f
+            blur.shift = 0f
+            layoutRail(onHome = true)
+            rail.visibility = if (homeLayout.navigation == null) View.GONE else View.VISIBLE
+            home.visibility = View.VISIBLE
+            showBlur()
+        }
+    }
+
+    /** [part] is 0 with Home's title bar down and no strip at the left, and 1 the other way round. */
+    private fun moveBarAndRail(part: Float) {
+        homeBar.translationY = -part * metrics.barHeight
+        val x = -(1f - part) * (rail.stripWidth + cutoutLeft)
+        rail.translationX = x
+        blur.shift = x
+        statusCluster.background?.alpha = (part * 255).roundToInt() // The clock's pill.
     }
 
     @Deprecated("The replacement needs Android 13.")
@@ -754,7 +875,7 @@ class MapActivity : Activity() {
     }
 
     /** Recentres on the car, with the chosen view's rotation, tilt and usual zoom. */
-    private fun showView() {
+    private fun showView(glide: Boolean = false) {
         val component = location
         // Turning following off reports that the user moved the map, so this has to happen first.
         arriving?.cancel()
@@ -785,7 +906,12 @@ class MapActivity : Activity() {
         val startTop = shownTop
         // The car's place across the screen is set at once, on its own, so that it doesn't depend on the
         // animation getting that far.
-        map.moveCamera(CameraUpdateFactory.paddingTo(left.toDouble(), startTop, right.toDouble(), 0.0))
+        // Between Home and the full screen map it glides across instead, along with the title bar and strip.
+        val startLeft = if (glide) shownLeft else left.toDouble()
+        val startRight = if (glide) shownRight else right.toDouble()
+        shownLeft = startLeft
+        shownRight = startRight
+        map.moveCamera(CameraUpdateFactory.paddingTo(startLeft, startTop, startRight, 0.0))
         // Animated here: following on its own jumps straight to the view when already centred on the car.
         // Each frame aims at where the car is by then, so that following takes over with nothing to adjust.
         val chosen = mode
@@ -800,7 +926,7 @@ class MapActivity : Activity() {
                 .zoom(between(from.zoom, chosen.zoom))
                 .tilt(between(from.tilt, chosen.tilt))
                 .bearing((from.bearing + turn * part).mod(360.0))
-                .padding(left.toDouble(), between(startTop, top), right.toDouble(), 0.0)
+                .padding(between(startLeft, left.toDouble()), between(startTop, top), between(startRight, right.toDouble()), 0.0)
                 .target(
                     lastFix?.let {
                         LatLng(between(start.latitude, it.latitude), between(start.longitude, it.longitude))
@@ -808,9 +934,16 @@ class MapActivity : Activity() {
                 )
             map.moveCamera(CameraUpdateFactory.newCameraPosition(camera.build()))
             shownTop = between(startTop, top)
+            shownLeft = between(startLeft, left.toDouble())
+            shownRight = between(startRight, right.toDouble())
         }
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (General.animation(this@MapActivity)) VIEW_MILLIS.toLong() else 0L
+            duration = when {
+                !General.animation(this@MapActivity) -> 0L
+                glide -> SLIDE_MILLIS
+                else -> VIEW_MILLIS.toLong()
+            }
+            if (glide) interpolator = DecelerateInterpolator()
             addUpdateListener {
                 // A touch on the map, or another view or page, takes over.
                 if (chosen != mode || moved || shownPage != page) return@addUpdateListener cancel()
@@ -844,9 +977,9 @@ class MapActivity : Activity() {
     }
 
     /** Tells the blur which parts of the screen have the map behind something. */
-    private fun showBlur() {
-        if (!General.blur(this) || (page != Page.HOME && page != Page.MAP)) return blur.show(null, null)
-        val onHome = page == Page.HOME
+    private fun showBlur(shown: Page = page) {
+        if (!General.blur(this) || (shown != Page.HOME && shown != Page.MAP)) return blur.show(null, null)
+        val onHome = shown == Page.HOME
         val side = homeLayout.navigation
         val divider = homeLayout.split.divider(metrics.width)
         val top = if (onHome) metrics.barHeight else 0
@@ -876,18 +1009,24 @@ class MapActivity : Activity() {
     }
 
     /** Puts the rail down the left side of wherever the map shows, and the map's labels beside it. */
-    private fun layoutMapControls() {
-        val onHome = page == Page.HOME
+    /** Full screen, the strip runs to the screen's edge and its buttons clear any cutout. */
+    private fun layoutRail(onHome: Boolean) {
         val divider = homeLayout.split.divider(metrics.width)
         val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) divider else 0
-        val top = if (onHome) metrics.barHeight else 0
-        // Full screen, the strip runs to the screen's edge and its buttons clear any cutout.
         val cutout = if (left > 0) 0 else cutoutLeft
         rail.setPadding(cutout, 0, 0, 0)
         rail.layoutParams = FrameLayout.LayoutParams(rail.stripWidth + cutout, MATCH_PARENT).apply {
             leftMargin = left
-            topMargin = top
+            topMargin = if (onHome) metrics.barHeight else 0
         }
+    }
+
+    private fun layoutMapControls() {
+        val onHome = page == Page.HOME
+        layoutRail(onHome)
+        val divider = homeLayout.split.divider(metrics.width)
+        val left = if (onHome && homeLayout.navigation == Slot.RIGHT_HALF) divider else 0
+        val top = if (onHome) metrics.barHeight else 0
         mapControls.layoutParams = (mapControls.layoutParams as FrameLayout.LayoutParams).apply {
             leftMargin = left + rail.stripWidth
             topMargin = top
@@ -1153,6 +1292,7 @@ class MapActivity : Activity() {
     }
 
     override fun onStop() {
+        slide?.end()
         started = false
         info.showing(false)
         statusCluster.stop()
@@ -1199,6 +1339,7 @@ class MapActivity : Activity() {
         const val FLASH_MILLIS = 2500L
         const val IN_SETUP = "in_setup"
         const val ZOOM_MILLIS = 250
+        const val SLIDE_MILLIS = 250L // As pages turn.
         const val AHEAD_SHARE = 0.4
         const val OUTLINE_MAX_ZOOM = 4.0
         const val MAX_ZOOM = 20.0

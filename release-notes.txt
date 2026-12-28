@@ -1,1 +1,1 @@
-Menu > Phone: history, favorites, contacts and a keypad, with calls placed through the head unit's Bluetooth. Connect the phone in Setup > Bluetooth first. The unit's own window shows the call. Calling works only on the head unit.
+Sliding pages (Setup > General > Animation turns them off): the Menu slides in from the right of Home over the still map. Opening the full screen map, Home's title bar leaves upwards, the button strip comes in from the left and the map glides to centre the car.
