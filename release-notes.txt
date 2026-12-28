@@ -1,1 +1,1 @@
-Fixed: holding the GPS widget now sets level.
+Behind-the-scenes groundwork for new styles. Nothing should look different.
