@@ -1,1 +1,1 @@
-Weather Map shows the US weather radar around you. Setup > General > Clock has a new Title Bar choice: Time, Date (like Sun Dec 27) or Both. The MPG gauge now has the same tile background as the other gauges.
+Weather Map shows the US weather radar around you. Setup > General > Clock has a new Title Bar choice: Time, Date (like Sun Dec 27) or Both. Daylight Saving Time now shows only with a chosen time zone, and can be switched. The MPG gauge now has the same tile background as the other gauges.

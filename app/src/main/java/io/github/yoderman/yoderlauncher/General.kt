@@ -7,6 +7,7 @@ import android.text.format.DateFormat
 import android.widget.TextClock
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.abs
 
 /** The choices on Setup's General and Clock pages, kept between runs. */
 object General {
@@ -88,9 +89,24 @@ object General {
     fun setZone(context: Context, index: Int) =
         preferences(context).edit().putString(ZONE, zones[index].second).apply()
 
+    /** Whether a chosen zone moves its clocks for daylight saving. With the zone on Auto it always does. */
+    fun daylight(context: Context) = preferences(context).getBoolean(DAYLIGHT, true)
+
+    fun setDaylight(context: Context, on: Boolean) = put(context, DAYLIGHT, on)
+
+    /** The zone for Yoder's clocks by name, or null to follow the unit's. */
+    private fun zoneId(context: Context): String? {
+        val id = zones[zone(context)].second ?: return null
+        if (daylight(context)) return id
+        // Standard time all year: the zone's offset on its own.
+        val minutes = TimeZone.getTimeZone(id).rawOffset / 60_000
+        val sign = if (minutes < 0) '-' else '+'
+        return String.format(Locale.US, "GMT%c%02d:%02d", sign, abs(minutes) / 60, abs(minutes) % 60)
+    }
+
     /** The zone Yoder's clocks show. */
     fun timeZone(context: Context): TimeZone =
-        zones[zone(context)].second?.let(TimeZone::getTimeZone) ?: TimeZone.getDefault()
+        zoneId(context)?.let(TimeZone::getTimeZone) ?: TimeZone.getDefault()
 
     /** Makes [clock] show the chosen zone, as [format12] or [format24] according to the 24-hour switch. */
     fun apply(clock: TextClock, format12: String, format24: String) {
@@ -98,7 +114,7 @@ object General {
         // The same both ways, so that the unit's own 24-hour setting doesn't decide.
         clock.format12Hour = format
         clock.format24Hour = format
-        clock.timeZone = zones[zone(clock.context)].second // Null follows the unit, as it changes.
+        clock.timeZone = zoneId(clock.context) // Null follows the unit, as it changes.
     }
 
     private const val LANGUAGE = "language"
@@ -109,5 +125,6 @@ object General {
     private const val ANIMATION = "animation"
     private const val HOUR_24 = "hour_24"
     private const val ZONE = "zone"
+    private const val DAYLIGHT = "daylight"
     private const val TITLE_BAR = "title_bar"
 }

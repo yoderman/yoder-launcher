@@ -32,6 +32,7 @@ import android.widget.ScrollView
 import android.content.res.ColorStateList
 import android.widget.TextClock
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 const val STORAGE_REQUEST = 2
@@ -1077,7 +1078,7 @@ class SetupView(
      * can't set the unit's time or zone, so that is left to Android's date settings.
      */
     private fun clock() = list(
-        listOf(
+        listOfNotNull(
             Row.Pick(
                 R.string.row_time_zone,
                 General.zones.map { it.first },
@@ -1086,7 +1087,7 @@ class SetupView(
                 General.setZone(context, it)
                 retheme()
             },
-            Row.Switch(R.string.row_daylight, General.timeZone(context).useDaylightTime(), enabled = false) {},
+            daylightRow(),
             Row.Switch(R.string.row_auto_time, Settings.Global.getInt(context.contentResolver, Settings.Global.AUTO_TIME, 0) == 1) {
                 show(Intent(Settings.ACTION_DATE_SETTINGS))
             },
@@ -1104,6 +1105,16 @@ class SetupView(
             ),
         ),
     )
+
+    /** Only for a chosen time zone: on Auto, daylight saving is automatic too. */
+    private fun daylightRow(): Row? {
+        val id = General.zones[General.zone(context)].second ?: return null
+        val observed = TimeZone.getTimeZone(id).useDaylightTime() // Arizona and Hawaii don't.
+        return Row.Switch(R.string.row_daylight, observed && General.daylight(context), enabled = observed) {
+            General.setDaylight(context, !General.daylight(context))
+            post { retheme() }
+        }
+    }
 
     /** The time as it will be written, which stays put under the Clock page's rows. */
     private fun clockPreview() = FrameLayout(context).apply {
