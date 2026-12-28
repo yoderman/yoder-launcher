@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -262,7 +261,7 @@ class EdgeColumn(context: Context, onBack: () -> Unit) : LinearLayout(context) {
         gravity = Gravity.CENTER_HORIZONTAL
         val button = ImageView(context).apply {
             setImageResource(R.drawable.ic_back)
-            setBackgroundColor(palette.button)
+            background = skin.pictureButton()
             val pad = (u * 0.5f).roundToInt()
             setPadding(pad, pad, pad, pad)
         }

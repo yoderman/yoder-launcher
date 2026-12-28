@@ -40,7 +40,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val bar = TitleBar(context, R.string.audio_source_title, leave)
+    private val bar = skin.titleBar(context, R.string.audio_source_title, leave)
     private val split = SplitView(context, emptyList(), onSelect = {}, onBack = { if (!stepBack()) leave() })
     private var screen = Screen.SOURCE
     private var returnTo: Screen? = null // From the sources.

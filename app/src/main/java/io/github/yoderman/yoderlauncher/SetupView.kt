@@ -79,7 +79,7 @@ class SetupView(
 
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
-    private val bar = TitleBar(context, R.string.menu_setup) { leave() }
+    private val bar = skin.titleBar(context, R.string.menu_setup) { leave() }
     private sealed class Row(val label: Int) {
         class Page(label: Int, val step: Step = Step.EMPTY) : Row(label)
         class Pick(
@@ -1533,10 +1533,7 @@ class SetupView(
 
     private fun button(label: Int, primary: Boolean = false, action: () -> Unit) = text(label, 4.4f).apply {
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
-            setColor(if (primary) palette.primary else palette.veil(26))
-            setStroke(1, palette.veil(if (primary) 115 else 77))
-        }
+        background = skin.button(if (primary) palette.primary else palette.veil(26), if (primary) 115 else 77)
         isClickable = true
         setOnClickListener { action() }
     }

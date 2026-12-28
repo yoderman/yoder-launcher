@@ -154,7 +154,7 @@ class RadarMap(
     private fun button(icon: Int, steps: Double) = ImageView(context).apply {
         setImageResource(icon)
         setColorFilter(Color.WHITE)
-        setBackgroundColor(palette.button)
+        background = skin.pictureButton()
         val pad = px(2f)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(px(11f), px(11f)).apply { bottomMargin = px(0.6f) }

@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -30,10 +29,7 @@ private fun Context.label(text: String, size: Float, u: Float) = AppText(this).a
     setTextColor(INK)
 }
 
-private fun face(fill: Int, edge: Int = 66) = GradientDrawable().apply {
-    setColor(fill)
-    setStroke(1, palette.veil(edge))
-}
+private fun face(fill: Int, edge: Int = 66) = skin.button(fill, edge)
 
 private val PLAIN get() = palette.veil(28)
 private val PRIMARY get() = palette.primary
@@ -201,7 +197,7 @@ class Keyboard(
             addView(rightKey, LayoutParams(px(11f), MATCH_PARENT).apply { marginStart = px(0.7f) })
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_back)
-                setBackgroundColor(palette.button)
+                background = skin.pictureButton()
                 setPadding(0, px(0.5f), 0, px(0.5f))
                 setOnClickListener { onBack() }
             }, LayoutParams(px(15f), MATCH_PARENT).apply { marginStart = px(0.7f) })

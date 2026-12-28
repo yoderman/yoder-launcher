@@ -2,7 +2,6 @@ package io.github.yoderman.yoderlauncher
 
 import android.content.Context
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -58,6 +57,4 @@ fun pictureTile(context: Context, u: Float, picture: Drawable, label: String) = 
 }
 
 /** A tile's background; one that is picked is brighter. */
-fun tileFace(picked: Boolean) = GradientDrawable().apply {
-    setColor(if (picked) palette.accent(170) else palette.accent(70))
-}
+fun tileFace(picked: Boolean) = skin.tile(picked)

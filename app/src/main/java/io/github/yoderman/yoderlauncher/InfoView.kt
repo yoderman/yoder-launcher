@@ -41,7 +41,7 @@ class InfoView(
 
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
-    private val bar = TitleBar(context, R.string.info_title) { leave() }
+    private val bar = skin.titleBar(context, R.string.info_title) { leave() }
     private val body = FrameLayout(context)
     private val preferences = context.getSharedPreferences("info", Context.MODE_PRIVATE)
     private var page = Page.TILES
@@ -431,7 +431,7 @@ class InfoView(
 
     private fun button(label: Int, onClick: () -> Unit) = words(context.getString(label), 4.4f).apply {
         gravity = Gravity.CENTER
-        background = CardDrawable(u)
+        background = skin.card(u)
         isClickable = true
         setOnClickListener { onClick() }
     }
@@ -497,7 +497,7 @@ class InfoView(
         val view = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
-            background = CardDrawable(u)
+            background = skin.card(u)
             setPadding(px(0.6f), 0, px(0.6f), 0)
             addView(words(context.getString(label), 4.4f).apply {
                 gravity = Gravity.CENTER
@@ -552,7 +552,7 @@ private class MpgBar(context: Context, private val u: Float) : View(context) {
     private val label = context.getString(R.string.gauge_mpg)
 
     init {
-        background = CardDrawable(u)
+        background = skin.card(u)
     }
 
     var value: Double? = null

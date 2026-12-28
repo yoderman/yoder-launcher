@@ -9,7 +9,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog
@@ -54,7 +53,7 @@ class PhoneView(
 ) : LinearLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
-    private val bar = TitleBar(context, R.string.menu_phone, onTitle)
+    private val bar = skin.titleBar(context, R.string.menu_phone, onTitle)
     private val split: SplitView
     private val bluetooth = Bluetooth(context)
 
@@ -295,10 +294,7 @@ class PhoneView(
         setOnClickListener { press() }
     }
 
-    private fun face(fill: Int) = GradientDrawable().apply {
-        setColor(fill)
-        setStroke(1, palette.veil(66))
-    }
+    private fun face(fill: Int) = skin.button(fill)
 
     private fun dial(number: String) {
         val clean = number.filter { it.isDigit() || it in "+*#,;" }
