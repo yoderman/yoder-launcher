@@ -1,1 +1,2 @@
-Speed limit sign: lighter, in Yoder Sans, closer to Toyota's.
+Speed limit sign: lighter, in Yoder Sans, closer to Toyota's. It shows on the full map and Home's map.
+Navigation settings: Speed Limit Display turns the sign on or off.

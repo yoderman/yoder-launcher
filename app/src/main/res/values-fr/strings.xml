@@ -231,6 +231,7 @@
         <item>NO</item>
     </string-array>
     <string name="map_color_title">Personnalisation des couleurs</string>
+    <string name="navi_speed_limit">Affichage de la limite de vitesse</string>
     <string name="map_style_1">Style 1</string>
     <string name="map_style_2">Style 2</string>
     <string name="map_style_3">Style 3</string>

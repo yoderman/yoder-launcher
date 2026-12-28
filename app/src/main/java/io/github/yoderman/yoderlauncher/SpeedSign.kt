@@ -17,7 +17,7 @@ class SpeedSign(context: Context) : View(context) {
     var limit: Int? = null
         set(value) {
             field = value
-            visibility = if (value == null) GONE else VISIBLE
+            visibility = if (value == null || !shown(context)) GONE else VISIBLE
             invalidate()
         }
 
@@ -45,8 +45,22 @@ class SpeedSign(context: Context) : View(context) {
         canvas.drawText(speed.toString(), width / 2f, unit * 24.8f, paint)
     }
 
-    private companion object {
-        val INK = Color.rgb(38, 40, 44)
-        val BORDER = Color.rgb(184, 186, 192)
+    /** Follows the Setup switch again. */
+    fun refresh() {
+        limit = limit
+    }
+
+    companion object {
+        private const val SHOWN = "speed_limit"
+
+        private fun preferences(context: Context) = context.getSharedPreferences("navigation", Context.MODE_PRIVATE)
+
+        /** Setup > Navigation's switch for the sign; on until turned off. */
+        fun shown(context: Context) = preferences(context).getBoolean(SHOWN, true)
+
+        fun setShown(context: Context, on: Boolean) = preferences(context).edit().putBoolean(SHOWN, on).apply()
+
+        private val INK = Color.rgb(38, 40, 44)
+        private val BORDER = Color.rgb(184, 186, 192)
     }
 }

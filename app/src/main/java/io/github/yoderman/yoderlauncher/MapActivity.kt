@@ -444,6 +444,7 @@ class MapActivity : Activity() {
 
     private fun showPage(next: Page) {
         if (next == Page.HOME) refreshHome()
+        speedSign.refresh() // Setup may have switched it.
         page = next
         // Catches up on a change that waited for Setup or Apps to be left.
         if (next != Page.SETUP && next != Page.APPS && next != Page.AUDIO) mapView.post(::followDayNight)
