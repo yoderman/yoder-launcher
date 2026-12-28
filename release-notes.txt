@@ -1,1 +1,1 @@
-The map buttons are redrawn: a picture for each view (north up, following, 3D), bolder + and -, and a slightly wider strip. The frame rate number is gone from the map. The radar map's credit now fades after a few seconds; it is listed in Licenses.
+Menu > Phone: history, favorites, contacts and a keypad, with calls placed through the head unit's Bluetooth. Connect the phone in Setup > Bluetooth first. The unit's own window shows the call. Calling works only on the head unit.

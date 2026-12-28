@@ -343,4 +343,20 @@
     <string name="title_bar_date">Fecha</string>
     <string name="title_bar_both">Ambos</string>
     <string name="weather_radar_offline">El radar necesita conexión a Internet</string>
+    <string name="phone_history">Historial</string>
+    <string name="phone_favorites">Favoritos</string>
+    <string name="phone_contacts">Contactos</string>
+    <string name="phone_keypad">Teclado</string>
+    <string name="phone_select_device">Elegir dispositivo</string>
+    <string name="phone_unknown">Desconocido</string>
+    <string name="phone_no_history">No hay llamadas.</string>
+    <string name="phone_no_favorites">No hay favoritos. Añada uno desde un contacto.</string>
+    <string name="phone_no_contacts">No hay contactos.</string>
+    <string name="phone_update">Actualizar ahora</string>
+    <string name="phone_updating">Actualizando desde el teléfono…</string>
+    <string name="phone_allow">Permitir contactos e historial</string>
+    <string name="phone_add_favorite">Añadir a favoritos</string>
+    <string name="phone_remove_favorite">Quitar de favoritos</string>
+    <string name="phone_dialing">Marcando…</string>
+    <string name="phone_no_phone">No hay ningún teléfono conectado.</string>
 </resources>
