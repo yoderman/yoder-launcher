@@ -1,5 +1,8 @@
 package io.github.yoderman.yoderlauncher
 
+import android.widget.ScrollView
+import android.graphics.Typeface
+import android.content.Intent
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -34,7 +37,7 @@ class InfoView(
     private val mapStyle: ((String, Boolean) -> Unit) -> Unit,
     private val leave: () -> Unit,
 ) : LinearLayout(context) {
-    private enum class Page { TILES, WEATHER, GAUGES }
+    private enum class Page { TILES, WEATHER, GAUGES, SCAN }
 
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
@@ -48,6 +51,7 @@ class InfoView(
     // The parts that change while a page is up.
     private var weatherSplit: SplitView? = null
     private var gauges: GaugePage? = null
+    private var scanPage: ScanPage? = null
     private var radar: RadarMap? = null
 
     private val tick = object : Runnable {
@@ -79,7 +83,7 @@ class InfoView(
     /** Back to the tiles from a page they opened. */
     fun stepBack(): Boolean {
         if (page == Page.TILES) return false
-        go(Page.TILES)
+        go(if (page == Page.SCAN) Page.GAUGES else Page.TILES)
         return true
     }
 
@@ -89,7 +93,11 @@ class InfoView(
         removeCallbacks(tick)
         if (on) {
             Weather.onChange = { if (page == Page.WEATHER) showWeather() }
-            VehicleLink.onReadings = { gauges?.show() }
+            VehicleLink.onReadings = {
+                gauges?.show()
+                scanPage?.show()
+            }
+            VehicleLink.onScan = { scanPage?.show() }
             post(tick)
         }
         VehicleLink.watching = on && page == Page.GAUGES
@@ -109,12 +117,15 @@ class InfoView(
         page = next
         weatherSplit = null
         gauges = null
+        if (scanPage != null) VehicleLink.scanning(false)
+        scanPage = null
         body.removeAllViews()
         bar.setTitle(
             when (next) {
                 Page.TILES -> R.string.info_title
                 Page.WEATHER -> R.string.info_weather
                 Page.GAUGES -> R.string.info_gauges
+                Page.SCAN -> R.string.scan_title
             },
         )
         when (next) {
@@ -122,6 +133,11 @@ class InfoView(
             Page.WEATHER -> body.addView(weather())
             Page.GAUGES -> GaugePage().also {
                 gauges = it
+                body.addView(it.view)
+                it.show()
+            }
+            Page.SCAN -> ScanPage().also {
+                scanPage = it
                 body.addView(it.view)
                 it.show()
             }
@@ -359,6 +375,9 @@ class InfoView(
                         if (index > 0) leftMargin = px(1.3f)
                     })
                 }
+                // A tool for finding the transmission temperature, ours rather than Toyota's.
+                small.addView(button(R.string.gauge_scan) { go(Page.SCAN) },
+                    LayoutParams(px(16f), MATCH_PARENT).apply { leftMargin = px(1.3f) })
                 addView(small, LayoutParams(MATCH_PARENT, 0, 21f).apply { topMargin = px(2f) })
                 addView(mpg, LayoutParams(MATCH_PARENT, px(17f)).apply { setMargins(0, px(2f), 0, px(2f)) })
             }
@@ -420,6 +439,60 @@ class InfoView(
             battery.value(readings.battery?.let { String.format(Locale.US, "%.1f", it) }, "V")
             engine.value(readings.rpm?.toString(), "rpm")
             mpg.value = readings.mpg
+        }
+    }
+
+    private fun button(label: Int, onClick: () -> Unit) = words(context.getString(label), 4.4f).apply {
+        gravity = Gravity.CENTER
+        background = CardDrawable(u)
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    // The trans temp scan: what answered, to be read off the screen or shared.
+
+    private inner class ScanPage {
+        private val status = words("", 3.8f)
+        private val results = words("", 3.6f).apply { typeface = Typeface.MONOSPACE }
+        private val start = button(R.string.scan_start) { VehicleLink.scanning(!VehicleLink.scan.running) }
+
+        val view = LinearLayout(context).apply {
+            val column = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(px(4f), px(2.3f), px(1.3f), px(2f))
+                addView(status, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(ScrollView(context).apply { addView(results) },
+                    LayoutParams(MATCH_PARENT, 0, 1f).apply { setMargins(0, px(2f), 0, px(2f)) })
+                val buttons = LinearLayout(context)
+                buttons.addView(start, LayoutParams(px(32f), MATCH_PARENT))
+                buttons.addView(button(R.string.scan_share) { share() },
+                    LayoutParams(px(32f), MATCH_PARENT).apply { leftMargin = px(1.3f) })
+                addView(buttons, LayoutParams(MATCH_PARENT, px(11f)))
+            }
+            addView(column, LayoutParams(0, MATCH_PARENT, 1f))
+            val side = edge { go(Page.GAUGES) }
+            addView(side, LayoutParams(side.baseWidth, MATCH_PARENT))
+            setOnApplyWindowInsetsListener { view, insets ->
+                view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
+                insets
+            }
+        }
+
+        private fun share() {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, VehicleLink.scan.found.joinToString("\n"))
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
+        fun show() {
+            val scan = VehicleLink.scan
+            status.text = when {
+                VehicleLink.state != VehicleLink.State.CONNECTED -> context.getString(R.string.gauge_not_connected)
+                scan.total > 0 -> context.getString(R.string.scan_progress, scan.done, scan.total)
+                else -> context.getString(R.string.scan_help)
+            }
+            start.text = context.getString(if (scan.running) R.string.scan_stop else R.string.scan_start)
+            results.text = scan.found.joinToString("\n")
         }
     }
 

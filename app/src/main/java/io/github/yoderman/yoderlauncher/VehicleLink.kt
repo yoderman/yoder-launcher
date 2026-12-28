@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import java.io.IOException
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -54,6 +55,22 @@ object VehicleLink {
     /** Told on the main thread when [readings] changes. */
     var onReadings: () -> Unit = {}
 
+    /** How far the trans temp scan is, and what has answered so far. */
+    data class Scan(val running: Boolean = false, val done: Int = 0, val total: Int = 0, val found: List<String> = emptyList())
+
+    @Volatile
+    var scan = Scan()
+        private set
+
+    /** Told on the main thread when [scan] changes. */
+    var onScan: () -> Unit = {}
+
+    /** Asks for a scan, which starts as soon as the adapter is connected, or ends the one running. */
+    fun scanning(on: Boolean) {
+        scan = if (on) Scan(running = true) else scan.copy(running = false)
+        main.post { onScan() }
+    }
+
     private var worker: Thread? = null
     private var socket: BluetoothSocket? = null
     private val main = Handler(Looper.getMainLooper())
@@ -97,14 +114,15 @@ object VehicleLink {
                     }
                     bluetooth.adapter?.cancelDiscovery()
                     line.connect()
-                    ask(line, "ATZ")
-                    // No echo, line feeds, spaces or headers, and let it find the car's protocol.
-                    for (command in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) ask(line, command)
+                    reset(line)
                     set(State.CONNECTED, me)
                     var turn = 0
                     var waited = CHECK_MILLIS
                     while (!me.isInterrupted) {
-                        if (watching) {
+                        if (scan.running) {
+                            runScan(line)
+                            reset(line) // The scan leaves the adapter addressing one computer.
+                        } else if (watching) {
                             read(line, turn++)
                             waited = 0
                             Thread.sleep(PAUSE_MILLIS)
@@ -132,6 +150,51 @@ object VehicleLink {
                 return
             }
         }
+    }
+
+    private fun reset(line: BluetoothSocket) {
+        ask(line, "ATZ")
+        // No echo, line feeds, spaces or headers, and let it find the car's protocol.
+        for (command in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) ask(line, command)
+    }
+
+    private fun runScan(line: BluetoothSocket) {
+        fun short(answer: String) = answer.replace('\r', ' ').trim()
+        // A first question makes the adapter find the protocol, so that it can name it.
+        val supported = short(ask(line, "0100"))
+        val protocol = short(ask(line, "ATDPN")).lastOrNull() ?: '0'
+        val questions = Obd.scan(protocol)
+        val found = mutableListOf(
+            "Protocol $protocol: ${short(ask(line, "ATDP"))}",
+            "0100: $supported",
+            "0105 (coolant): ${short(ask(line, "0105"))}",
+        )
+        var header = ""
+        var refused = false
+        questions.forEachIndexed { index, question ->
+            if (!scan.running || Thread.currentThread().isInterrupted) return
+            if (question.header != header) {
+                header = question.header
+                refused = "OK" !in ask(line, "ATSH$header")
+            }
+            if (!refused) {
+                val data = Obd.data(ask(line, question.command), question.command)
+                if (data != null) {
+                    val hex = data.joinToString(" ") { "%02X".format(Locale.US, it) }
+                    found.add("$header ${question.command}: $hex")
+                }
+            }
+            publishScan(Scan(true, index + 1, questions.size, found.toList()))
+        }
+        publishScan(scan.copy(running = false))
+    }
+
+    private fun publishScan(next: Scan) {
+        synchronized(this) {
+            if (!scan.running) return // Stopped while the car was answering.
+            scan = next
+        }
+        main.post { onScan() }
     }
 
     /**
