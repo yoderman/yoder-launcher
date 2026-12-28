@@ -8,38 +8,46 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
-import android.content.res.Configuration
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.RectF
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.OnNmeaMessageListener
 import android.net.ConnectivityManager
 import android.os.Bundle
-import org.maplibre.geojson.MultiLineString
-import org.maplibre.geojson.LineString
-import org.maplibre.android.style.layers.LineLayer
-import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.io.File
+import java.io.IOException
+import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.gestures.RotateGestureDetector
+import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.location.LocationComponent
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.LocationComponentConstants
@@ -50,17 +58,12 @@ import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.gestures.RotateGestureDetector
-import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import java.io.File
-import java.io.IOException
-import kotlin.concurrent.thread
-import kotlin.math.abs
-import kotlin.math.pow
-import kotlin.math.roundToInt
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 
 /** Shows the map full screen, following the GPS position. */
 class MapActivity : Activity() {
@@ -221,7 +224,8 @@ class MapActivity : Activity() {
         displayPage = newDisplay()
         info = newInfo()
         homeLayout = HomeLayout.load(this)
-        home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }
+        Weather.restore(this)
+        home = HomeView(this, homeLayout, homeActions).apply { visibility = View.GONE }
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
             padClearOfCutout(0, metrics.sidePadding - statusCluster.overhang)
@@ -426,7 +430,7 @@ class MapActivity : Activity() {
 
     private fun newInfo() = InfoView(
         this,
-        position = { lastFix?.let { it.latitude to it.longitude } ?: DayNight.lastPosition(this) },
+        position = ::carPosition,
         mapStyle = ::radarStyle,
         leave = { showPage(Page.MENU) },
     ).apply { visibility = View.GONE }
@@ -453,7 +457,7 @@ class MapActivity : Activity() {
         displayPage = newDisplay()
         replace(oldDisplay, displayPage)
         displayPage.takeOver(oldDisplay)
-        home = HomeView(this, homeLayout, ::openPermissions, ::openPlaying).apply { visibility = View.GONE }.also { replace(home, it) }
+        home = HomeView(this, homeLayout, homeActions).apply { visibility = View.GONE }.also { replace(home, it) }
         rail.recolour()
         restyleMap()
         statusCluster.applyClock()
@@ -477,8 +481,30 @@ class MapActivity : Activity() {
         val chosen = HomeLayout.load(this)
         if (chosen == homeLayout) return
         homeLayout = chosen
-        home = HomeView(this, chosen, ::openPermissions, ::openPlaying).also { replace(home, it) }
+        home = HomeView(this, chosen, homeActions).also { replace(home, it) }
     }
+
+    private val homeActions = object : HomeActions {
+        override fun openPermissions() = this@MapActivity.openPermissions()
+
+        override fun openPlaying() = this@MapActivity.openPlaying()
+
+        override fun openWeather() {
+            info.openWeather()
+            showPage(Page.INFO)
+        }
+
+        override fun openPhone(name: String?, contacts: Boolean) {
+            phone.openAt(name, contacts)
+            showPage(Page.PHONE)
+        }
+
+        override fun position() = carPosition()
+
+        override fun message(text: String) = flash(text)
+    }
+
+    private fun carPosition() = lastFix?.let { it.latitude to it.longitude } ?: DayNight.lastPosition(this)
 
     /** Setup's Permissions page, for a card on Home that needs something allowed. */
     private fun openPermissions() {
@@ -1049,7 +1075,10 @@ class MapActivity : Activity() {
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     }
 
+    private val nmeaListener = OnNmeaMessageListener { sentence, _ -> Drive.onNmea(sentence) }
+
     private fun onFix(fix: Location) {
+        Drive.onFix(fix)
         // The network position is only a rough stand-in for while GPS has nothing to say.
         if (fix.provider == LocationManager.GPS_PROVIDER) {
             lastGpsFixAt = fix.elapsedRealtimeNanos
@@ -1173,6 +1202,8 @@ class MapActivity : Activity() {
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             if (provider in providers) locationManager.requestLocationUpdates(provider, UPDATE_MILLIS, 0f, positionListener)
         }
+        locationManager.removeNmeaListener(nmeaListener) // Never two of it.
+        locationManager.addNmeaListener(nmeaListener, Handler(Looper.getMainLooper()))
     }
 
     @Deprecated("The file picker answers this way without the AndroidX libraries.")
@@ -1298,6 +1329,7 @@ class MapActivity : Activity() {
         statusCluster.stop()
         NowPlaying.stop()
         locationManager.removeUpdates(positionListener)
+        locationManager.removeNmeaListener(nmeaListener)
         mapView.onStop()
         super.onStop()
     }

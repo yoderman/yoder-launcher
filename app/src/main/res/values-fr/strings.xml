@@ -58,7 +58,6 @@
     <string name="customize_layout_question">Quelle disposition d\'écran d\'accueil souhaitez-vous ?</string>
     <string name="customize_area">Choisissez la zone de l\'écran d\'accueil.</string>
     <string name="customize_chosen">" : %1$s"</string>
-    <string name="widget_weather_note">Pas encore connecté</string>
     <string name="setup_general">Général</string>
     <string name="software_update">Mise à jour logicielle</string>
     <string name="update_detail">Détail de la mise à jour</string>
@@ -368,4 +367,16 @@
     <string name="phone_no_phone">Aucun téléphone connecté.</string>
     <string name="map_navy">Bleu nuit</string>
     <string name="map_near_black">Presque noir</string>
+    <string name="gps_speed">Vitesse</string>
+    <string name="gps_altitude">Altitude</string>
+    <string name="gps_pitch">Tangage</string>
+    <string name="gps_roll">Roulis</string>
+    <string name="gps_left">G</string>
+    <string name="gps_right">D</string>
+    <string name="gps_hold_level">Maintenir pour régler le niveau</string>
+    <string name="gps_level_set">Niveau réglé</string>
+    <string name="gps_level_moving">Arrêtez-vous à plat pour régler le niveau</string>
+    <string name="gps_no_accelerometer">Aucune mesure de l’accéléromètre</string>
+    <string name="phone_not_connected">Le téléphone n’est pas connecté</string>
+    <string name="phone_add_tile">Toucher pour ajouter\nun favori</string>
 </resources>

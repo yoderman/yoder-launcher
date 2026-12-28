@@ -60,6 +60,7 @@ class PhoneView(
 
     private var tab = HISTORY
     private var person: Contact? = null // Whose details are showing.
+    private var wanted: String? = null // Whose to show once the contacts are read.
     private var contacts = emptyList<Contact>()
     private var calls = emptyList<Call>()
     private var typed = ""
@@ -99,6 +100,19 @@ class PhoneView(
         if (missing.isNotEmpty()) (context as Activity).requestPermissions(missing.toTypedArray(), PHONE_REQUEST)
         watch()
         load()
+    }
+
+    /** Opens for Home's widget: at one of the favourites, at the contacts, or at the history. */
+    fun openAt(name: String?, atContacts: Boolean) {
+        tab = when {
+            name != null -> FAVORITES
+            atContacts -> CONTACTS
+            else -> HISTORY
+        }
+        wanted = name
+        open()
+        split.select(tab)
+        show()
     }
 
     /** Back from a contact's details; false when already at a list. */
@@ -148,7 +162,9 @@ class PhoneView(
                 if (mine != loading) return@post
                 contacts = people
                 calls = history
-                person = person?.let { old -> people.firstOrNull { it.name == old.name } }
+                val name = wanted ?: person?.name
+                person = people.firstOrNull { it.name == name }
+                wanted = null
                 if (tab != KEYPAD) show(split.scrolledTo)
             }
         }

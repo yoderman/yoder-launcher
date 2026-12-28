@@ -1,1 +1,1 @@
-New light theme with white cards, color accents and a white map button strip, and two dark maps: navy and near black. Choose maps in Setup > Navigation > Detailed Navi. Settings > Map Color Customization.
+New Home widgets: Weather (tap to open the weather screen), Phone (tap a favorite to call, or open Android Auto) and GPS (speed, altitude, pitch and roll). Park on level ground and hold the GPS widget to set level. Add GPS from Setup > General > Customize Home Screen.

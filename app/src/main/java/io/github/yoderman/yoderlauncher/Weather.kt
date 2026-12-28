@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -51,8 +52,38 @@ object Weather {
     var failed = false
         private set
 
-    /** Told on the main thread when [report] or [failed] changes. */
-    var onChange: () -> Unit = {}
+    private val watchers = mutableSetOf<() -> Unit>()
+
+    /** [changed] is told on the main thread when [report] or [failed] changes. */
+    fun watch(changed: () -> Unit) {
+        watchers += changed
+    }
+
+    fun unwatch(changed: () -> Unit) {
+        watchers -= changed
+    }
+
+    /** Brings back the last answer, so there is something to show before there is a network. */
+    fun restore(context: Context) {
+        if (report != null) return
+        val saved = preferences(context)
+        val answer = saved.getString(ANSWER, null) ?: return
+        // How old it is by the wall clock, put on the clock that only goes forward.
+        val age = (System.currentTimeMillis() - saved.getLong(SAVED_AT, 0)).coerceAtLeast(0)
+        if (age > KEEP_MILLIS) return
+        report = try {
+            parse(
+                JSONObject(answer), saved.getString(PLACE, null),
+                saved.getFloat(LATITUDE, 0f).toDouble(), saved.getFloat(LONGITUDE, 0f).toDouble(),
+                saved.getBoolean(FAHRENHEIT, true), saved.getString(LANGUAGE, null).orEmpty(),
+                SystemClock.elapsedRealtime() - age,
+            )
+        } catch (e: JSONException) {
+            null
+        }
+    }
+
+    private fun preferences(context: Context) = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
 
     private var loading = false
     private var triedAt = 0L
@@ -82,7 +113,7 @@ object Weather {
                 loading = false
                 failed = next == null
                 if (next != null) report = next
-                onChange()
+                watchers.toList().forEach { it() }
             }
         }
     }
@@ -107,6 +138,21 @@ object Weather {
             connection.disconnect()
         }
 
+        val place = placeName(context, latitude, longitude, language)
+        val report = parse(json, place, latitude, longitude, fahrenheit, language, SystemClock.elapsedRealtime())
+        preferences(context).edit()
+            .putString(ANSWER, json.toString()).putString(PLACE, place)
+            .putFloat(LATITUDE, latitude.toFloat()).putFloat(LONGITUDE, longitude.toFloat())
+            .putBoolean(FAHRENHEIT, fahrenheit).putString(LANGUAGE, language)
+            .putLong(SAVED_AT, System.currentTimeMillis())
+            .apply()
+        return report
+    }
+
+    private fun parse(
+        json: JSONObject, place: String?, latitude: Double, longitude: Double,
+        fahrenheit: Boolean, language: String, taken: Long,
+    ): Report {
         val now = json.getJSONObject("current")
         val current = Current(
             Sky(now.getInt("weather_code"), now.getInt("is_day") == 1),
@@ -133,10 +179,7 @@ object Weather {
                 hourly.getJSONArray("temperature_2m").getDouble(it).roundToInt(),
             )
         }
-        return Report(
-            placeName(context, latitude, longitude, language), current, days, hours,
-            latitude, longitude, fahrenheit, language, SystemClock.elapsedRealtime(),
-        )
+        return Report(place, current, days, hours, latitude, longitude, fahrenheit, language, taken)
     }
 
     /** The town's name, where the unit has a service that knows it. */
@@ -154,6 +197,14 @@ object Weather {
     }
 
     private const val TAG = "Weather"
+    private const val ANSWER = "answer"
+    private const val PLACE = "place"
+    private const val LATITUDE = "latitude"
+    private const val LONGITUDE = "longitude"
+    private const val FAHRENHEIT = "fahrenheit"
+    private const val LANGUAGE = "language"
+    private const val SAVED_AT = "saved_at"
+    private const val KEEP_MILLIS = 12 * 60 * 60_000L // Older than this says nothing about now.
     private const val STALE_MILLIS = 15 * 60_000L
     private const val RETRY_MILLIS = 30_000L
     private const val TIMEOUT_MILLIS = 10_000

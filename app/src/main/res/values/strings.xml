@@ -69,8 +69,6 @@
     <string name="customize_layout_question">Which home screen layout would you like to use?</string>
     <string name="customize_area">Select the home screen area you want to display.</string>
     <string name="customize_chosen">: %1$s</string>
-    <string name="widget_weather_temperature" translatable="false">--°</string>
-    <string name="widget_weather_note">Not connected yet</string>
     <string name="setup_general">General</string>
     <string name="software_update">Software Update</string>
     <string name="update_detail">Software Update Detail</string>
@@ -396,4 +394,18 @@
     <string name="phone_no_phone">No phone is connected.</string>
     <string name="map_navy">Navy</string>
     <string name="map_near_black">Near black</string>
+    <string name="widget_gps" translatable="false">GPS</string>
+    <string name="gps_speed">Speed</string>
+    <string name="gps_altitude">Altitude</string>
+    <string name="gps_pitch">Pitch</string>
+    <string name="gps_roll">Roll</string>
+    <string name="gps_left">L</string>
+    <string name="gps_right">R</string>
+    <string name="gps_hold_level">Hold to set level</string>
+    <string name="gps_level_set">Level set</string>
+    <string name="gps_level_moving">Stop on level ground to set level</string>
+    <string name="gps_no_accelerometer">No accelerometer reading</string>
+    <string name="phone_not_connected">The phone is not connected</string>
+    <string name="phone_add_tile">Tap to add\na favorite</string>
+    <string name="phone_android_auto" translatable="false">Android Auto</string>
 </resources>

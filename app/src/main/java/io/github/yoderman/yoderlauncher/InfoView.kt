@@ -54,6 +54,8 @@ class InfoView(
     private var scanPage: ScanPage? = null
     private var radar: RadarMap? = null
 
+    private val weatherChanged = { if (page == Page.WEATHER) showWeather() }
+
     private val tick = object : Runnable {
         override fun run() {
             if (page == Page.WEATHER) showWeather()
@@ -71,6 +73,12 @@ class InfoView(
 
     /** Starts at the two tiles. */
     fun open() = go(Page.TILES)
+
+    /** Straight to the current weather, from Home's widget. */
+    fun openWeather() {
+        tab = 0
+        go(Page.WEATHER)
+    }
 
     /** Keeps the place [old] was at, when the colours change. */
     fun takeOver(old: InfoView) {
@@ -91,8 +99,9 @@ class InfoView(
     fun showing(on: Boolean) {
         shown = on
         removeCallbacks(tick)
+        Weather.unwatch(weatherChanged)
         if (on) {
-            Weather.onChange = { if (page == Page.WEATHER) showWeather() }
+            Weather.watch(weatherChanged)
             VehicleLink.onReadings = {
                 gauges?.show()
                 scanPage?.show()
@@ -320,28 +329,6 @@ class InfoView(
         val read = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = utc }
         val write = SimpleDateFormat("EEE d", Locale(General.languages[General.language(context)])).apply { timeZone = utc }
         return read.parse(date)?.let(write::format) ?: date
-    }
-
-    // The WMO weather codes Open-Meteo answers with.
-    private fun skyName(sky: Weather.Sky) = when (sky.code) {
-        0, 1 -> if (sky.day) R.string.sky_sunny else R.string.sky_clear
-        2 -> R.string.sky_partly
-        3 -> R.string.sky_cloudy
-        45, 48 -> R.string.sky_fog
-        in 71..77, 85, 86 -> R.string.sky_snow
-        in 95..99 -> R.string.sky_storm
-        else -> R.string.sky_rain
-    }
-
-    private fun skyIcon(sky: Weather.Sky) = when (skyName(sky)) {
-        R.string.sky_sunny -> R.drawable.ic_wx_sun
-        R.string.sky_clear -> R.drawable.ic_wx_moon
-        R.string.sky_partly -> R.drawable.ic_wx_partly
-        R.string.sky_cloudy -> R.drawable.ic_wx_cloud
-        R.string.sky_fog -> R.drawable.ic_wx_fog
-        R.string.sky_snow -> R.drawable.ic_wx_snow
-        R.string.sky_storm -> R.drawable.ic_wx_storm
-        else -> R.drawable.ic_wx_rain
     }
 
     // The gauges.
@@ -611,4 +598,26 @@ private class MpgBar(context: Context, private val u: Float) : View(context) {
     private companion object {
         const val TOP = 40
     }
+}
+
+/** The name of what the sky is doing, from the WMO weather code Open-Meteo answers with. */
+fun skyName(sky: Weather.Sky) = when (sky.code) {
+    0, 1 -> if (sky.day) R.string.sky_sunny else R.string.sky_clear
+    2 -> R.string.sky_partly
+    3 -> R.string.sky_cloudy
+    45, 48 -> R.string.sky_fog
+    in 71..77, 85, 86 -> R.string.sky_snow
+    in 95..99 -> R.string.sky_storm
+    else -> R.string.sky_rain
+}
+
+fun skyIcon(sky: Weather.Sky) = when (skyName(sky)) {
+    R.string.sky_sunny -> R.drawable.ic_wx_sun
+    R.string.sky_clear -> R.drawable.ic_wx_moon
+    R.string.sky_partly -> R.drawable.ic_wx_partly
+    R.string.sky_cloudy -> R.drawable.ic_wx_cloud
+    R.string.sky_fog -> R.drawable.ic_wx_fog
+    R.string.sky_snow -> R.drawable.ic_wx_snow
+    R.string.sky_storm -> R.drawable.ic_wx_storm
+    else -> R.drawable.ic_wx_rain
 }
