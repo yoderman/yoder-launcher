@@ -1,1 +1,1 @@
-The clock preview on Setup > General > Clock now sits lower, over the list, on a dark see-through card.
+Home now has a live blur of the map behind the cards and behind the map buttons. Setup > General > Map Blur switches it off and shows how long it takes. The clock preview on Setup > General > Clock now sits lower, over the list, on a dark see-through card.
