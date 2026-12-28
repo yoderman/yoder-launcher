@@ -366,4 +366,6 @@
     <string name="phone_remove_favorite">Quitar de favoritos</string>
     <string name="phone_dialing">Marcando…</string>
     <string name="phone_no_phone">No hay ningún teléfono conectado.</string>
+    <string name="map_navy">Azul marino</string>
+    <string name="map_near_black">Casi negro</string>
 </resources>

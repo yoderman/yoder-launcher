@@ -366,4 +366,6 @@
     <string name="phone_remove_favorite">Retirer des favoris</string>
     <string name="phone_dialing">Numérotation…</string>
     <string name="phone_no_phone">Aucun téléphone connecté.</string>
+    <string name="map_navy">Bleu nuit</string>
+    <string name="map_near_black">Presque noir</string>
 </resources>

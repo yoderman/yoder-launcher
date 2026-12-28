@@ -88,6 +88,10 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
     init {
         val metrics = ScreenMetrics(context)
         setBackgroundColor(palette.bar)
+        // A white bar over white pages needs a line under it.
+        if (palette.day) {
+            addView(View(context).apply { setBackgroundColor(palette.border) }, LayoutParams(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM))
+        }
         padClearOfCutout(0, metrics.sidePadding)
         addView(AppText(context, medium = true).apply {
             label = this
@@ -119,6 +123,7 @@ class CardDrawable(private val u: Float) : Drawable() {
     private val theme = palette
     private val fill = Paint()
     private val glow = Paint()
+    private val shade = Paint().apply { color = 0x1E28325A }
     private val checkHeight = (u * 2 / 3).roundToInt().coerceAtLeast(1)
     private val check = Paint().apply {
         shader = BitmapShader(checks((u * 7 / 6).roundToInt().coerceAtLeast(1)), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
@@ -136,6 +141,7 @@ class CardDrawable(private val u: Float) : Drawable() {
         check.shader.setLocalMatrix(Matrix().apply { setTranslate(0f, h) })
         if (!Theme.gradient) {
             fill.color = theme.cardMiddle
+            fill.shader = null
             return
         }
         fill.shader = LinearGradient(
@@ -153,7 +159,8 @@ class CardDrawable(private val u: Float) : Drawable() {
         val h = bounds.height().toFloat()
         canvas.drawRect(0f, 0f, w, h, fill)
         if (Theme.gradient) canvas.drawRect(0f, 0f, w, h, glow)
-        if (Theme.texture) {
+        // Day cards are flat white, so the checks are for the night only.
+        if (Theme.texture && !theme.day) {
             // Fades in downwards, a row of checks at a time. It stops growing on tall cards, as Toyota's does.
             val band = min(h * 0.38f, u * 13)
             var y = h
@@ -163,6 +170,8 @@ class CardDrawable(private val u: Float) : Drawable() {
                 y -= checkHeight
             }
         }
+        // A shade along the bottom lifts a white card off a pale page.
+        if (theme.day) canvas.drawRect(0f, h - u * 0.5f, w, h, shade)
         canvas.drawRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, border)
     }
 

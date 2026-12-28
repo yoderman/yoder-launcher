@@ -52,15 +52,15 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
     }
 
     /**
-     * Slate with white buttons. Over a blurred map the strip is thinner, so the blur shows, and by day it
-     * is near white with dark buttons, as Toyota's is.
+     * Slate with white buttons by night, and near white with dark buttons by day, as Toyota's is. Over a
+     * blurred map the strip is thinner, so the blur shows.
      */
     fun recolour() {
         val blur = General.blur(context)
-        val light = blur && palette.day
+        val light = palette.day
         setBackgroundColor(
             when {
-                light -> faded(Color.rgb(0xF8, 0xF9, 0xFB), 140)
+                light -> faded(palette.glass, if (blur) 140 else 242)
                 blur -> faded(palette.glass, 117)
                 else -> faded(palette.glass, 184)
             },
