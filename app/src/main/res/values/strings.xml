@@ -378,4 +378,20 @@
     <string name="scan_share">Share</string>
     <string name="scan_progress">%1$d of %2$d asked</string>
     <string name="scan_help">Park with the engine running. Start asks the car every way we know and lists what answers. It takes a few minutes.</string>
+    <string name="phone_history">History</string>
+    <string name="phone_favorites">Favorites</string>
+    <string name="phone_contacts">Contacts</string>
+    <string name="phone_keypad">Keypad</string>
+    <string name="phone_select_device">Select Device</string>
+    <string name="phone_unknown">Unknown</string>
+    <string name="phone_no_history">No call history.</string>
+    <string name="phone_no_favorites">No favorites. Add one from a contact.</string>
+    <string name="phone_no_contacts">No contacts.</string>
+    <string name="phone_update">Update Now</string>
+    <string name="phone_updating">Updating from your phone…</string>
+    <string name="phone_allow">Allow Contacts and Call History</string>
+    <string name="phone_add_favorite">Add Favorite</string>
+    <string name="phone_remove_favorite">Remove Favorite</string>
+    <string name="phone_dialing">Dialing…</string>
+    <string name="phone_no_phone">No phone is connected.</string>
 </resources>

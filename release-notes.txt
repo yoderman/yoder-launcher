@@ -1,1 +1,1 @@
-Info > Gauges has a new Scan button. With the engine running, it asks the car for its transmission temperature in many ways and lists what answers, with a Share button.
+Menu > Phone: history, favorites, contacts and a keypad, with calls placed through the head unit's Bluetooth. Connect the phone in Setup > Bluetooth first. The unit's own window shows the call. Calling works only on the head unit.

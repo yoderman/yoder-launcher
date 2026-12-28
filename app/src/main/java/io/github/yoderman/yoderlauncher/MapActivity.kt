@@ -64,7 +64,7 @@ class MapActivity : Activity() {
     /** MAP is the map full screen; HOME is the map under a title bar; MENU is the page of tiles; APPS the picked apps;
      * AUDIO the sound sources and the radio;
      * DISPLAY the screen's own settings; INFO the weather and the gauges. */
-    private enum class Page { MAP, HOME, MENU, SETUP, APPS, AUDIO, DISPLAY, INFO }
+    private enum class Page { MAP, HOME, MENU, SETUP, APPS, AUDIO, DISPLAY, INFO, PHONE }
 
     private var page = Page.MAP
     private lateinit var homeBar: View
@@ -109,6 +109,7 @@ class MapActivity : Activity() {
     private lateinit var setup: SetupView
     private lateinit var apps: AppsView
     private lateinit var audio: AudioView
+    private lateinit var phone: PhoneView
     private lateinit var displayPage: DisplayView
     private lateinit var info: InfoView
     private lateinit var root: FrameLayout
@@ -210,6 +211,7 @@ class MapActivity : Activity() {
         setup = newSetup()
         apps = newApps()
         audio = newAudio()
+        phone = newPhone()
         displayPage = newDisplay()
         info = newInfo()
         homeLayout = HomeLayout.load(this)
@@ -236,6 +238,7 @@ class MapActivity : Activity() {
             addView(setup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(apps, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(audio, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(phone, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(displayPage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(info, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
@@ -302,7 +305,10 @@ class MapActivity : Activity() {
             audio.open()
             showPage(Page.AUDIO)
         },
-        MenuItem(R.string.menu_phone, R.drawable.ic_phone),
+        MenuItem(R.string.menu_phone, R.drawable.ic_phone) {
+            phone.open()
+            showPage(Page.PHONE)
+        },
         MenuItem(R.string.menu_apps, R.drawable.ic_apps) {
             apps.open()
             showPage(Page.APPS)
@@ -374,7 +380,7 @@ class MapActivity : Activity() {
      */
     private fun followDayNight() {
         DayNight.observe(this)
-        if (Theme.auto && page != Page.SETUP && page != Page.APPS && page != Page.AUDIO) {
+        if (Theme.auto && page != Page.SETUP && page != Page.APPS && page != Page.AUDIO && page != Page.PHONE) {
             val night = DayNight.isNight(this)
             if (night != null && Theme.follow(this, night)) retheme()
         }
@@ -391,6 +397,24 @@ class MapActivity : Activity() {
 
     private fun newSetup(): SetupView =
         SetupView(this, { showPage(Page.MENU) }, ::retheme, ::restyleMap).apply { visibility = View.GONE }
+
+    private fun newPhone() = PhoneView(
+        this,
+        onTitle = { showPage(Page.MENU) },
+        selectDevice = {
+            setup.openBluetooth()
+            showPage(Page.SETUP)
+        },
+        message = ::flash,
+    ).apply { visibility = View.GONE }
+
+    /** A message over the page that goes by itself. */
+    private fun flash(text: String) {
+        val box = setup.messageBox(text)
+        box.setOnClickListener { root.removeView(box) }
+        root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        box.postDelayed({ root.removeView(box) }, FLASH_MILLIS)
+    }
 
     private fun newApps() = AppsView(this) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
@@ -413,6 +437,7 @@ class MapActivity : Activity() {
         homeBar = newHomeBar().also { replace(homeBar, it) }
         apps = newApps().also { replace(apps, it) }
         audio = newAudio().also { replace(audio, it) }
+        phone = newPhone().also { replace(phone, it) }
         val oldInfo = info
         info = newInfo()
         replace(oldInfo, info)
@@ -474,13 +499,14 @@ class MapActivity : Activity() {
         speedSign.refresh() // Setup may have switched it.
         page = next
         // Catches up on a change that waited for Setup or Apps to be left.
-        if (next != Page.SETUP && next != Page.APPS && next != Page.AUDIO) mapView.post(::followDayNight)
+        if (next != Page.SETUP && next != Page.APPS && next != Page.AUDIO && next != Page.PHONE) mapView.post(::followDayNight)
         displayPage.visibility = if (next == Page.DISPLAY) View.VISIBLE else View.GONE
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
         homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
         val overTheMap = next == Page.MENU || next == Page.SETUP || next == Page.APPS || next == Page.AUDIO ||
-            next == Page.DISPLAY || next == Page.INFO
+            next == Page.DISPLAY || next == Page.INFO || next == Page.PHONE
+        phone.visibility = if (next == Page.PHONE) View.VISIBLE else View.GONE
         info.visibility = if (next == Page.INFO) View.VISIBLE else View.GONE
         info.showing(next == Page.INFO && started)
         apps.visibility = if (next == Page.APPS) View.VISIBLE else View.GONE
@@ -512,6 +538,7 @@ class MapActivity : Activity() {
             Page.APPS -> if (!apps.stepBack()) showPage(Page.MENU)
             Page.AUDIO -> if (!audio.stepBack()) showPage(Page.MENU)
             Page.INFO -> if (!info.stepBack()) showPage(Page.MENU)
+            Page.PHONE -> if (!phone.stepBack()) showPage(Page.MENU)
             Page.MENU -> showPage(Page.HOME)
             Page.HOME -> showPage(Page.MAP)
             // A home app has nowhere to go back to.
@@ -1020,6 +1047,7 @@ class MapActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (requestCode == STORAGE_REQUEST) setup.check(mayAsk = false)
         if (requestCode == PERMISSION_REQUEST) setup.onPermissionAnswer(permissions, grantResults)
+        if (requestCode == PHONE_REQUEST) phone.onPermissionAnswer()
         val location = requestCode == LOCATION_REQUEST ||
             (requestCode == PERMISSION_REQUEST && Manifest.permission.ACCESS_FINE_LOCATION in permissions)
         if (!location) return
@@ -1168,6 +1196,7 @@ class MapActivity : Activity() {
         val COLORADO_SPRINGS = LatLng(38.8339, -104.8214)
         const val START_ZOOM = 16.0
         const val PREF_MODE = "view"
+        const val FLASH_MILLIS = 2500L
         const val IN_SETUP = "in_setup"
         const val ZOOM_MILLIS = 250
         const val AHEAD_SHARE = 0.4

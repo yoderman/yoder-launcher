@@ -293,6 +293,13 @@ class SetupView(
         if (installing.visibility != VISIBLE) split.reset()
     }
 
+    /** The registered devices, for Phone's Select Device. */
+    fun openBluetooth() {
+        reset()
+        if (installing.visibility == VISIBLE) return
+        split.select(sections.indexOfFirst { it.category.label == R.string.setup_bluetooth })
+    }
+
     fun openPermissions() {
         reset()
         if (installing.visibility != VISIBLE) open(Step.PERMISSIONS)
