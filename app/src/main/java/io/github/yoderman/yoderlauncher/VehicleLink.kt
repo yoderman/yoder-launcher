@@ -154,12 +154,14 @@ object VehicleLink {
 
     private fun reset(line: BluetoothSocket) {
         ask(line, "ATZ")
-        // No echo, line feeds, spaces or headers, and let it find the car's protocol.
-        for (command in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) ask(line, command)
+        // No echo, line feeds, spaces or headers, let it find the car's protocol, and allow long replies.
+        for (command in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0", "ATAL")) ask(line, command)
     }
 
     private fun runScan(line: BluetoothSocket) {
-        fun short(answer: String) = answer.replace('\r', ' ').trim()
+        // Every line of a reply is kept, so that nothing a computer says is lost.
+        fun short(answer: String) = answer.split('\r', '\n').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ")
+        val began = System.currentTimeMillis()
         // A first question makes the adapter find the protocol, so that it can name it.
         val supported = short(ask(line, "0100"))
         val protocol = short(ask(line, "ATDPN")).lastOrNull() ?: '0'
@@ -169,24 +171,35 @@ object VehicleLink {
             "0100: $supported",
             "0105 (coolant): ${short(ask(line, "0105"))}",
         )
+        // Replies that aren't answers are counted by what they said, with the first request that got each.
+        val others = LinkedHashMap<String, Pair<Int, String>>()
+        fun tally() = others.map { (reply, seen) -> "$reply x${seen.first} (first ${seen.second})" }
         var header = ""
         var refused = false
+        var answered = 0
         questions.forEachIndexed { index, question ->
             if (!scan.running || Thread.currentThread().isInterrupted) return
             if (question.header != header) {
                 header = question.header
-                refused = "OK" !in ask(line, "ATSH$header")
+                val reply = short(ask(line, "ATSH$header"))
+                refused = "OK" !in reply
+                if (refused) found.add("$header: adapter refused this header: $reply")
             }
             if (!refused) {
-                val data = Obd.data(ask(line, question.command), question.command)
-                if (data != null) {
-                    val hex = data.joinToString(" ") { "%02X".format(Locale.US, it) }
-                    found.add("$header ${question.command}: $hex")
+                val reply = ask(line, question.command)
+                if (Obd.data(reply, question.command) != null) {
+                    found.add("$header ${question.command}: ${short(reply)}")
+                    answered++
+                } else {
+                    val key = "$header: ${short(reply).ifEmpty { "(nothing)" }}"
+                    others[key] = (others[key]?.let { it.first + 1 to it.second }) ?: (1 to question.command)
                 }
             }
-            publishScan(Scan(true, index + 1, questions.size, found.toList()))
+            publishScan(Scan(true, index + 1, questions.size, found + tally()))
         }
-        publishScan(scan.copy(running = false))
+        val seconds = (System.currentTimeMillis() - began) / 1000
+        val end = "Finished in $seconds s. $answered answered."
+        publishScan(Scan(false, questions.size, questions.size, found + tally() + end))
     }
 
     private fun publishScan(next: Scan) {
