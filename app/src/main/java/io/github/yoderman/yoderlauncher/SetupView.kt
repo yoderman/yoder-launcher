@@ -138,6 +138,7 @@ class SetupView(
                     save = { General.setKeyboard(context, it) },
                 ),
                 Row.Toggle(R.string.row_animation, General.animation(context)) { General.setAnimation(context, it) },
+                Row.Toggle(R.string.row_map_blur, General.blur(context)) { General.setBlur(context, it) },
                 Row.Page(R.string.software_update, Step.SOFTWARE),
                 Row.Page(R.string.row_software_update_setting, Step.UPDATE_SETTINGS),
                 Row.Page(R.string.row_software_info, Step.ABOUT),
@@ -385,7 +386,7 @@ class SetupView(
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
                 next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE || next == Step.ZONES,
             canGoBack = next != Step.ROOT,
-            footer = if (next == Step.CLOCK) clockPreview() else null,
+            floating = if (next == Step.CLOCK) clockPreview() else null,
         )
     }
 
@@ -412,7 +413,15 @@ class SetupView(
     private fun rows() = when {
         isWifi() -> wifiRows()
         isBluetooth() -> bluetoothRows()
-        else -> sections[section].rows
+        else -> withBlurTime(sections[section].rows)
+    }
+
+    /** How long the map's blur has been taking, shown under its switch once it has run. */
+    private fun withBlurTime(rows: List<Row>): List<Row> {
+        val at = rows.indexOfFirst { it.label == R.string.row_map_blur }
+        val cost = MapBlur.cost()
+        if (at < 0 || cost == null) return rows
+        return rows.toMutableList().apply { add(at + 1, Row.Fact(R.string.row_map_blur_time, cost)) }
     }
 
     private fun isBluetooth() = sections[section].category.label == R.string.setup_bluetooth
@@ -1148,16 +1157,15 @@ class SetupView(
     }
 
     /** The time as it will be written, which stays put under the Clock page's rows. */
-    private fun clockPreview() = FrameLayout(context).apply {
-        val time = TextClock(context).apply {
-            General.apply(this, "h:mm a", "H:mm")
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
-            setTextColor(palette.ink)
-            typeface = resources.getFont(R.font.yoder_sans_regular)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply { setColor(palette.veil(40)) }
-        }
-        addView(time, FrameLayout.LayoutParams(px(32f), px(9.6f), Gravity.END or Gravity.CENTER_VERTICAL))
+    /** The time as it will read, on a dark see-through card that lies over the list. */
+    private fun clockPreview() = TextClock(context).apply {
+        General.apply(this, "h:mm a", "H:mm")
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
+        setTextColor(Color.WHITE)
+        typeface = resources.getFont(R.font.yoder_sans_regular)
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply { setColor(Color.argb(184, 0, 0, 0)) }
+        layoutParams = ViewGroup.LayoutParams(px(32f), px(9.6f))
     }
 
     private fun updateSettings() = list(

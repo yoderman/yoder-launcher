@@ -39,6 +39,7 @@ class SplitView(
     private val back: View
     private val edge: EdgeColumn
     private var footer: View? = null
+    private var floating: View? = null
 
     /** Holds the content and anything laid over it, such as a dialog. */
     val panel = FrameLayout(context)
@@ -96,9 +97,17 @@ class SplitView(
      * Replaces the right-hand content, scrolled to [at]. A list of rows ([rows]) starts level with
      * the categories and ends where their last whole row does. The first page of a category has no
      * back button ([canGoBack]); a list opened from it keeps one. A [footer] stays put in the last
-     * row, under a list of rows that is then one shorter.
+     * row, under a list of rows that is then one shorter. A [floating] view instead lies over the
+     * bottom right corner, and a list long enough to run under it can be scrolled clear.
      */
-    fun show(content: View, at: Int = 0, rows: Boolean = false, canGoBack: Boolean = !rows, footer: View? = null) {
+    fun show(
+        content: View,
+        at: Int = 0,
+        rows: Boolean = false,
+        canGoBack: Boolean = !rows,
+        footer: View? = null,
+        floating: View? = null,
+    ) {
         // One pixel more at each end than the categories take, for the rule above the first row.
         scroll.layoutParams = FrameLayout.LayoutParams(
             MATCH_PARENT,
@@ -112,12 +121,28 @@ class SplitView(
                 marginStart = (u * 2.7f).roundToInt()
             })
         }
+        this.floating?.let(panel::removeView)
+        this.floating = floating
+        if (floating != null) {
+            panel.addView(floating, FrameLayout.LayoutParams(floating.layoutParams).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                bottomMargin = (u * 1.5f).roundToInt()
+                marginEnd = (u * 1.5f).roundToInt()
+            })
+        }
         // The scrollbar takes the rows the back button leaves it.
         back.visibility = if (canGoBack) VISIBLE else GONE
         column.layoutParams = LayoutParams(MATCH_PARENT, (list.slots - if (canGoBack) 1 else 0) * list.rowHeight).apply {
             topMargin = if (canGoBack) 0 else list.headroom
         }
-        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> column.invalidate() }
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (floating != null) {
+                val spare = content.height - content.paddingBottom
+                val wanted = if (spare > scroll.height) list.rowHeight else 0
+                if (content.paddingBottom != wanted) content.post { content.setPadding(0, 0, 0, wanted) }
+            }
+            column.invalidate()
+        }
         scroll.removeAllViews()
         scroll.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         scroll.post {

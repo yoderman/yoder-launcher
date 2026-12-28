@@ -24,24 +24,24 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
     private val label = AppText(context)
     private val symbol = ImageView(context)
     private val compass = AppText(context)
+    private val zoomIcons = mutableListOf<ImageView>()
+    private val circles = mutableListOf<GradientDrawable>()
+    private val rules = mutableListOf<View>()
 
     val stripWidth = (u * 12).roundToInt()
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        recolour()
         isClickable = true // Touches on the strip must not move the map.
 
         val face = circle().apply {
             label.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 3.2f)
-            label.setTextColor(Color.WHITE)
             addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
             val size = (u * 4.4f).roundToInt()
             addView(symbol, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         }
         compass.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 3.2f)
-        compass.setTextColor(Color.WHITE)
         compass.gravity = Gravity.CENTER
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
@@ -57,9 +57,31 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
         zoomButton(R.drawable.ic_plus) { onZoom(1.0) }
         rule()
         zoomButton(R.drawable.ic_minus) { onZoom(-1.0) }
+        recolour()
     }
 
-    fun recolour() = setBackgroundColor(faded(palette.glass, 184))
+    /**
+     * Slate with white buttons. Over a blurred map the strip is thinner, so the blur shows, and by day it
+     * is near white with dark buttons, as Toyota's is.
+     */
+    fun recolour() {
+        val blur = General.blur(context)
+        val light = blur && palette.day
+        setBackgroundColor(
+            when {
+                light -> faded(Color.rgb(0xF8, 0xF9, 0xFB), 140)
+                blur -> faded(palette.glass, 117)
+                else -> faded(palette.glass, 184)
+            },
+        )
+        val ink = if (light) Color.rgb(0x30, 0x33, 0x3C) else Color.WHITE
+        label.setTextColor(ink)
+        compass.setTextColor(ink)
+        symbol.setColorFilter(ink)
+        zoomIcons.forEach { it.setColorFilter(ink) }
+        circles.forEach { it.setStroke((u * 0.25f).roundToInt().coerceAtLeast(1), faded(ink, 209)) }
+        rules.forEach { it.setBackgroundColor(faded(ink, 97)) }
+    }
 
     /** Shows [text] or else [image] in the view button, and [direction] under it. */
     fun show(text: String?, image: Int, direction: String) {
@@ -74,7 +96,7 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
         layoutParams = LayoutParams(size, size)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setStroke((u * 0.25f).roundToInt().coerceAtLeast(1), Color.argb(209, 255, 255, 255))
+            circles.add(this)
         }
     }
 
@@ -82,7 +104,9 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
     private fun zoomButton(image: Int, action: () -> Unit) {
         val face = circle().apply {
             val size = (u * 4).roundToInt()
-            addView(ImageView(context).apply { setImageResource(image) }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            val picture = ImageView(context).apply { setImageResource(image) }
+            zoomIcons.add(picture)
+            addView(picture, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         }
         addView(FrameLayout(context).apply {
             addView(face, FrameLayout.LayoutParams(face.layoutParams.width, face.layoutParams.height, Gravity.CENTER))
@@ -92,6 +116,8 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
     }
 
     private fun rule() {
-        addView(View(context).apply { setBackgroundColor(Color.argb(97, 255, 255, 255)) }, LayoutParams(stripWidth / 2, 1))
+        val line = View(context)
+        rules.add(line)
+        addView(line, LayoutParams(stripWidth / 2, 1))
     }
 }

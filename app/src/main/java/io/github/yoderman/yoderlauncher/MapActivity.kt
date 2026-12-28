@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -84,6 +85,7 @@ class MapActivity : Activity() {
     private var shownTop = 0.0 // The camera's top padding, as last asked for.
     private lateinit var metrics: ScreenMetrics
     private lateinit var rail: MapRail
+    private lateinit var blur: MapBlur
     private lateinit var home: View
     private var cutoutLeft = 0
     private var mode = ViewMode.FOLLOW_2D
@@ -224,6 +226,8 @@ class MapActivity : Activity() {
         if (creditGone) credits.forEach { it.visibility = View.GONE }
         root = FrameLayout(this).apply {
             addView(mapView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            blur = MapBlur(this@MapActivity, mapView)
+            addView(blur, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
             addView(rail)
@@ -250,7 +254,10 @@ class MapActivity : Activity() {
             val inset = insets.displayCutout?.safeInsetLeft ?: 0
             if (inset != cutoutLeft) {
                 cutoutLeft = inset
-                rail.post(::layoutMapControls)
+                rail.post {
+                    layoutMapControls()
+                    showBlur()
+                }
             }
             insets
         }
@@ -484,6 +491,10 @@ class MapActivity : Activity() {
         statusCluster.overMap = next == Page.MAP
         home.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
         rail.visibility = if (noMap) View.GONE else View.VISIBLE
+        // Setup may have switched the blur.
+        rail.recolour()
+        (home as HomeView).recolour()
+        showBlur()
         if (overTheMap) {
             if (next == Page.MENU) showView() // The car shows, centred, behind the tiles.
             return
@@ -804,6 +815,26 @@ class MapActivity : Activity() {
         stopFollowing()
         val update = CameraUpdateFactory.zoomBy(steps)
         if (General.animation(this)) map.animateCamera(update, ZOOM_MILLIS) else map.moveCamera(update)
+    }
+
+    /** Tells the blur which parts of the screen have the map behind something. */
+    private fun showBlur() {
+        if (!General.blur(this) || (page != Page.HOME && page != Page.MAP)) return blur.show(null, null)
+        val onHome = page == Page.HOME
+        val side = homeLayout.navigation
+        val divider = homeLayout.split.divider(metrics.width)
+        val top = if (onHome) metrics.barHeight else 0
+        val cards = when {
+            !onHome -> null
+            side == Slot.RIGHT_HALF -> Rect(0, top, divider, metrics.height)
+            side == Slot.LEFT_HALF -> Rect(divider, top, metrics.width, metrics.height)
+            else -> Rect(0, top, metrics.width, metrics.height)
+        }
+        // Where layoutMapControls puts the strip.
+        val left = if (onHome && side == Slot.RIGHT_HALF) divider else 0
+        val width = rail.stripWidth + if (left > 0) 0 else cutoutLeft
+        val strip = if (onHome && side == null) null else Rect(left, top, left + width, metrics.height)
+        blur.show(cards, strip)
     }
 
     private fun updateRail() {
@@ -1135,6 +1166,7 @@ class MapActivity : Activity() {
         arriving?.cancel()
         beeper.release()
         map = null // Nothing redraws the car from here on.
+        blur.release()
         mapView.onDestroy()
         super.onDestroy()
     }
