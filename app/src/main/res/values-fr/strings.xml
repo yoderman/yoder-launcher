@@ -123,6 +123,8 @@
     <string name="row_beep">Bip</string>
     <string name="row_keyboard">Disposition du clavier</string>
     <string name="row_animation">Animation</string>
+    <string name="row_map_blur">Flou de la carte</string>
+    <string name="row_map_blur_time">Temps du flou</string>
     <string name="row_permissions">Autorisations</string>
     <string name="row_registered_device">Appareil enregistré</string>
     <string name="row_add_device">Ajouter un appareil</string>

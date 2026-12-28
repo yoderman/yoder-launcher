@@ -123,6 +123,8 @@
     <string name="row_beep">Pitido</string>
     <string name="row_keyboard">Distribución del teclado</string>
     <string name="row_animation">Animación</string>
+    <string name="row_map_blur">Desenfoque del mapa</string>
+    <string name="row_map_blur_time">Tiempo de desenfoque</string>
     <string name="row_permissions">Permisos</string>
     <string name="row_registered_device">Dispositivo registrado</string>
     <string name="row_add_device">Añadir dispositivo</string>

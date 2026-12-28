@@ -72,6 +72,11 @@ object General {
 
     fun setAnimation(context: Context, on: Boolean) = put(context, ANIMATION, on)
 
+    /** Whether the map is blurred behind Home's cards and the map's buttons. */
+    fun blur(context: Context) = preferences(context).getBoolean(BLUR, true)
+
+    fun setBlur(context: Context, on: Boolean) = put(context, BLUR, on)
+
     fun hour24(context: Context) = preferences(context).getBoolean(HOUR_24, DateFormat.is24HourFormat(context))
 
     fun setHour24(context: Context, on: Boolean) = put(context, HOUR_24, on)
@@ -123,6 +128,7 @@ object General {
     private const val KEYBOARD = "keyboard"
     private const val BEEP = "beep"
     private const val ANIMATION = "animation"
+    private const val BLUR = "map_blur"
     private const val HOUR_24 = "hour_24"
     private const val ZONE = "zone"
     private const val DAYLIGHT = "daylight"

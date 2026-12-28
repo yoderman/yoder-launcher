@@ -138,6 +138,7 @@ class SetupView(
                     save = { General.setKeyboard(context, it) },
                 ),
                 Row.Toggle(R.string.row_animation, General.animation(context)) { General.setAnimation(context, it) },
+                Row.Toggle(R.string.row_map_blur, General.blur(context)) { General.setBlur(context, it) },
                 Row.Page(R.string.software_update, Step.SOFTWARE),
                 Row.Page(R.string.row_software_update_setting, Step.UPDATE_SETTINGS),
                 Row.Page(R.string.row_software_info, Step.ABOUT),
@@ -412,7 +413,15 @@ class SetupView(
     private fun rows() = when {
         isWifi() -> wifiRows()
         isBluetooth() -> bluetoothRows()
-        else -> sections[section].rows
+        else -> withBlurTime(sections[section].rows)
+    }
+
+    /** How long the map's blur has been taking, shown under its switch once it has run. */
+    private fun withBlurTime(rows: List<Row>): List<Row> {
+        val at = rows.indexOfFirst { it.label == R.string.row_map_blur }
+        val cost = MapBlur.cost()
+        if (at < 0 || cost == null) return rows
+        return rows.toMutableList().apply { add(at + 1, Row.Fact(R.string.row_map_blur_time, cost)) }
     }
 
     private fun isBluetooth() = sections[section].category.label == R.string.setup_bluetooth

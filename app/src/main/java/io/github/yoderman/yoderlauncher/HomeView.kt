@@ -149,6 +149,13 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
     FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
+    private val cells = mutableListOf<View>()
+
+    /** Lighter when the map behind is blurred, so that the blur shows. */
+    private fun backingColor(context: Context) = if (General.blur(context)) palette.blurredBacking else palette.backing
+
+    /** Takes the blur switch's choice. */
+    fun recolour() = cells.forEach { it.setBackgroundColor(backingColor(context)) }
 
     init {
         val areaHeight = metrics.height - metrics.barHeight
@@ -157,6 +164,7 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
         val gap = (u * 1.5f).roundToInt()
         val half = gap / 2
         val cards = layout.widgets.filterValues { it != Widget.NAVIGATION }
+        val backing = backingColor(context)
         for ((slot, widget) in cards) {
             // Edges are rounded as positions, so neighbours never overlap into a darker line.
             val x = (layout.split.left(slot) * metrics.width).roundToInt()
@@ -171,7 +179,8 @@ class HomeView(context: Context, layout: HomeLayout, openPermissions: () -> Unit
 
             // A darker backing, so the map behind the cards' half doesn't compete with them.
             val cell = FrameLayout(context).apply {
-                setBackgroundColor(palette.backing)
+                setBackgroundColor(backing)
+                cells.add(this)
                 isClickable = true
                 setPadding(gap, above, gap, below)
                 val face = if (widget == Widget.AUDIO) AudioCard(context, u, openPermissions, openAudio) else card(widget, narrow = right - x < u * 70)

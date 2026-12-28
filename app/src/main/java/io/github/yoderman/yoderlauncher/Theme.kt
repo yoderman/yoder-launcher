@@ -38,6 +38,7 @@ class Palette(
     val onSelected = if (day) Color.WHITE else ink // On the chosen category.
     val scrim = if (day) argb(0xB0E9EBEF) else argb(0xB804080E) // Over the map behind the menu.
     val backing = if (day) argb(0x8CE2E5EB) else argb(0x9604080D) // Behind Home's cards.
+    val blurredBacking = if (day) argb(0x6BE2E5EB) else argb(0x6604080D) // The same over a blurred map.
     val dim = if (day) argb(0x783C404A) else argb(0x9403050A) // Behind a popup.
     val field = if (day) Color.WHITE else argb(0x8C000000) // Where text is typed.
 
