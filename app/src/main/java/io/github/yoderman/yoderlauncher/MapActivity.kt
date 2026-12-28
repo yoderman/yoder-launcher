@@ -182,8 +182,8 @@ class MapActivity : Activity() {
             addView(corner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(gpsStatus, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             speedSign = SpeedSign(this@MapActivity)
-            val wide = (metrics.u * 13).roundToInt()
-            addView(speedSign, FrameLayout.LayoutParams(wide, wide * 5 / 4, Gravity.BOTTOM or Gravity.START))
+            val wide = (metrics.u * 13.5f).roundToInt()
+            addView(speedSign, FrameLayout.LayoutParams(wide, wide * 7 / 6, Gravity.BOTTOM or Gravity.START))
             setOnApplyWindowInsetsListener { view, insets ->
                 val margin = (CORNER_MARGIN_DP * resources.displayMetrics.density).roundToInt()
                 val cutout = insets.displayCutout
