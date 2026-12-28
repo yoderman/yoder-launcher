@@ -371,4 +371,11 @@
     <string name="title_bar_date">Date</string>
     <string name="title_bar_both">Both</string>
     <string name="weather_radar_offline">Radar needs an internet connection</string>
+    <string name="gauge_scan">Scan</string>
+    <string name="scan_title">Trans temp scan</string>
+    <string name="scan_start">Start</string>
+    <string name="scan_stop">Stop</string>
+    <string name="scan_share">Share</string>
+    <string name="scan_progress">%1$d of %2$d asked</string>
+    <string name="scan_help">Park with the engine running. Start asks the car every way we know and lists what answers. It takes a few minutes.</string>
 </resources>

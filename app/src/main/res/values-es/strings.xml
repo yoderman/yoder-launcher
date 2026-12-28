@@ -343,4 +343,11 @@
     <string name="title_bar_date">Fecha</string>
     <string name="title_bar_both">Ambos</string>
     <string name="weather_radar_offline">El radar necesita conexión a Internet</string>
+    <string name="gauge_scan">Buscar</string>
+    <string name="scan_title">Búsqueda temp. transmisión</string>
+    <string name="scan_start">Iniciar</string>
+    <string name="scan_stop">Detener</string>
+    <string name="scan_share">Compartir</string>
+    <string name="scan_progress">%1$d de %2$d consultas</string>
+    <string name="scan_help">Estacione con el motor en marcha. Iniciar consulta al vehículo de todas las formas conocidas y muestra lo que responde. Tarda unos minutos.</string>
 </resources>
