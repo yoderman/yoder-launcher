@@ -14,7 +14,7 @@ object General {
     /** In the order Setup lists them. */
     val languages = listOf("en", "fr", "es")
 
-    /** The Clock page's time zones: null follows the unit's own. */
+    /** The Clock page's time zones. The first, null, follows the unit's own: its Auto Adjust switch. */
     val zones = listOf(
         R.string.value_auto to null,
         R.string.zone_eastern to "America/New_York",

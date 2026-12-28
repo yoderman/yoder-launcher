@@ -1083,12 +1083,15 @@ class SetupView(
     private fun clock() = list(
         listOfNotNull(
             // Its list is long, so it has a page of its own.
-            Row.Link(R.string.row_time_zone, value = context.getString(General.zones[General.zone(context)].first)) {
+            Row.Link(R.string.row_time_zone, value = zoneName()) {
                 open(Step.ZONES)
             },
             daylightRow(),
-            Row.Switch(R.string.row_auto_time, Settings.Global.getInt(context.contentResolver, Settings.Global.AUTO_TIME, 0) == 1) {
-                show(Intent(Settings.ACTION_DATE_SETTINGS))
+            // On, Yoder's clocks take the unit's time zone. Choosing a zone switches it off.
+            Row.Switch(R.string.row_auto_time, General.zone(context) == 0) {
+                val here = unitZone()
+                General.setZone(context, if (General.zone(context) != 0) 0 else if (here > 0) here else MOUNTAIN)
+                post { retheme() }
             },
             Row.Switch(R.string.row_hour_24, General.hour24(context)) {
                 General.setHour24(context, !General.hour24(context))
@@ -1108,6 +1111,7 @@ class SetupView(
     private fun zones() = column().apply {
         addView(rule())
         General.zones.forEachIndexed { index, zone ->
+            if (index == 0) return@forEachIndexed // Auto is the Clock page's own switch.
             val row = option(index == General.zone(context)).apply {
                 addView(text(zone.first, 5f))
                 setOnClickListener {
@@ -1122,6 +1126,15 @@ class SetupView(
             addView(row, LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
             addView(rule())
         }
+    }
+
+    /** Which of the zones the unit itself is set to, or -1 if none of them. */
+    private fun unitZone() = General.zones.indexOfFirst { it.second == TimeZone.getDefault().id }
+
+    /** The zone the clocks are showing. */
+    private fun zoneName(): String {
+        val index = General.zone(context).takeIf { it != 0 } ?: unitZone()
+        return if (index > 0) context.getString(General.zones[index].first) else TimeZone.getDefault().displayName
     }
 
     /** Only for a chosen time zone: on Auto, daylight saving is automatic too. */
@@ -1483,6 +1496,7 @@ class SetupView(
     }
 
     private companion object {
+        const val MOUNTAIN = 3 // In General.zones.
         const val NOTICE_MILLIS = 2500L
         const val TICK_MILLIS = 500L
         const val CONNECT_MILLIS = 30_000L
