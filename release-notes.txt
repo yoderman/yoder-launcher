@@ -1,1 +1,1 @@
-New Home widgets: Weather (tap to open the weather screen), Phone (tap a favorite to call, or open Android Auto) and GPS (speed, altitude, pitch and roll). Park on level ground and hold the GPS widget to set level. Add GPS from Setup > General > Customize Home Screen.
+Fixed: holding the GPS widget now sets level.

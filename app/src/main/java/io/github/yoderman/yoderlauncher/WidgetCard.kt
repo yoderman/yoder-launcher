@@ -8,9 +8,11 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
 import android.text.TextUtils
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.roundToInt
 
 /**
@@ -36,6 +38,15 @@ abstract class WidgetCard(context: Context, protected val u: Float, private val 
         override fun run() {
             tick()
             postDelayed(this, every)
+        }
+    }
+
+    // Held down on a card that does something for that; letting go then does nothing more.
+    private val longPress = Runnable {
+        if (held != NONE && performLongClick()) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            held = NONE
+            invalidate()
         }
     }
 
@@ -145,10 +156,17 @@ abstract class WidgetCard(context: Context, protected val u: Float, private val 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> held = targetAt(event)
+            MotionEvent.ACTION_DOWN -> {
+                held = targetAt(event)
+                if (isLongClickable) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+            }
             MotionEvent.ACTION_MOVE -> if (targetAt(event) != held) held = NONE
-            MotionEvent.ACTION_CANCEL -> held = NONE
+            MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPress)
+                held = NONE
+            }
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
                 val at = targetAt(event)
                 if (at != NONE && at == held) {
                     playSoundEffect(SoundEffectConstants.CLICK)
