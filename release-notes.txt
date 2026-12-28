@@ -1,1 +1,1 @@
-Menu > Info is new: weather for where you are (Current, 3 Day and 6/12 Hour) and a Gauges page read from the vehicle adapter, with two transmission temperatures (tap one to try another code) and an instant MPG estimate. Weather Map and the location lists don't work yet.
+Info and Audio keep clear of the camera cutout like the other pages: the weather and Audio pages are built on the same two-pane view as Setup. The Info tiles match the Menu's, and the MPG gauge is as wide as the gauges above it.
