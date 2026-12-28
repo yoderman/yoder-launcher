@@ -390,6 +390,7 @@ class MapActivity : Activity() {
     private fun newInfo() = InfoView(
         this,
         position = { lastFix?.let { it.latitude to it.longitude } ?: DayNight.lastPosition(this) },
+        mapStyle = ::radarStyle,
         leave = { showPage(Page.MENU) },
     ).apply { visibility = View.GONE }
 
@@ -1013,12 +1014,31 @@ class MapActivity : Activity() {
                 .onFailure { Log.w(TAG, "Unreadable ${pack.file}", it) }
                 .getOrNull()
         }
+        return styleJson(look, base, maps)
+    }
+
+    private fun styleJson(look: MapLook, base: String, maps: MapCatalog?): String {
         val style = if (maps != null) {
             MapStore.style(this, base, maps)
         } else {
             base.replace("mbtiles://{mbtiles}", "pmtiles://asset://$WORLD_OUTLINE")
         }
         return look.paint(style)
+    }
+
+    /** The map's style for the weather map, and whether there are downloaded maps behind it. */
+    private fun radarStyle(ready: (String, Boolean) -> Unit) {
+        val look = MapLook.current(this)
+        thread(name = "radar-style") {
+            try {
+                val base = assets.open("bright/style.json").bufferedReader().use { it.readText() }
+                val maps = MapStore.installed(this)
+                val json = styleJson(look, base, maps)
+                runOnUiThread { if (!isDestroyed) ready(json, maps != null) }
+            } catch (e: IOException) {
+                Log.e(TAG, "No style for the weather map", e)
+            }
+        }
     }
 
     private fun showError(message: String) {

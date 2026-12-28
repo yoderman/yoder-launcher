@@ -39,6 +39,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
     private val battery = Glyph(context, ::drawBattery)
     private val bluetooth = ImageView(context).apply { setImageResource(R.drawable.ic_bluetooth) }
     private val clock = TextClock(context)
+    private val date = TextClock(context)
     private var signalLevel = 0
     private var batteryLevel = 1f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -61,10 +62,20 @@ class StatusCluster(context: Context) : LinearLayout(context) {
         }
 
     /** Reads the Clock page's choices again. */
-    fun applyClock() = General.apply(clock, "h:mm", "H:mm")
+    fun applyClock() {
+        General.apply(clock, "h:mm", "H:mm")
+        General.apply(date, DATE, DATE)
+        val shows = General.titleBar(context)
+        clock.visibility = if (shows == 1) GONE else VISIBLE
+        date.visibility = if (shows == 0) GONE else VISIBLE
+        // Smaller beside the time than on its own.
+        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (shows == 2) 5.5f else 8.5f)
+        date.setPadding(0, 0, if (shows == 2) (u * 2.4f).roundToInt() else 0, 0)
+    }
 
     private fun tint(ink: Int) {
         clock.setTextColor(ink)
+        date.setTextColor(ink)
         paint.color = ink
         for (icon in listOf(wifi, bluetooth)) icon.setColorFilter(ink)
         signal.invalidate()
@@ -74,12 +85,16 @@ class StatusCluster(context: Context) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        addView(date.apply {
+            typeface = resources.getFont(R.font.yoder_sans_regular)
+            includeFontPadding = false
+        })
         addView(clock.apply {
-            General.apply(this, "h:mm", "H:mm")
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 8.5f)
             typeface = resources.getFont(R.font.yoder_sans_regular) // Its digits are all one width.
             includeFontPadding = false
         })
+        applyClock()
         val size = (u * 4.4f).roundToInt()
         for (icon in listOf(signal, wifi, battery, bluetooth)) {
             addView(icon, LayoutParams(size, size).apply {
@@ -181,6 +196,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
     }
 
     private companion object {
+        const val DATE = "EEE MMM d" // "Sun Dec 27"
         const val DIM = 0.35f
     }
 }

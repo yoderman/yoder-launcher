@@ -2096,6 +2096,9 @@ SOFTWARE.
 Weather
 --------
 
+Weather radar: NEXRAD pictures from the Iowa Environmental Mesonet of Iowa State University.
+https://mesonet.agron.iastate.edu/
+
 Weather data by Open-Meteo.com, under CC BY 4.0.
 https://open-meteo.com/
 https://creativecommons.org/licenses/by/4.0/

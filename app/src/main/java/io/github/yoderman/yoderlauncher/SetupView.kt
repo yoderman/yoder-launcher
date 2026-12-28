@@ -32,6 +32,7 @@ import android.widget.ScrollView
 import android.content.res.ColorStateList
 import android.widget.TextClock
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 const val STORAGE_REQUEST = 2
@@ -73,6 +74,7 @@ class SetupView(
         BLUETOOTH_DETAILED(R.string.row_detailed_settings),
         BLUETOOTH_NAME(R.string.row_system_name),
         VEHICLE(R.string.row_vehicle_adapter),
+        ZONES(R.string.row_time_zone), // The Clock page's list of time zones.
     }
 
     private val metrics = ScreenMetrics(context)
@@ -309,6 +311,7 @@ class SetupView(
             step == Step.BLUETOOTH_NAME -> open(Step.BLUETOOTH_DETAILED)
             step == Step.NAVIGATION -> open(Step.ROOT, listScroll)
             step == Step.MAP_COLOR -> open(Step.NAVIGATION, naviScroll)
+            step == Step.ZONES -> open(Step.CLOCK)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
             step == Step.CONNECTING -> cancel()
             else -> open(Step.SOFTWARE)
@@ -373,14 +376,16 @@ class SetupView(
                 Step.EMPTY -> column()
                 Step.ABOUT -> about()
                 Step.CLOCK -> clock()
+                Step.ZONES -> zones()
                 Step.LICENSE -> document("LICENSE")
                 Step.NOTICES -> document("notices.txt")
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
-                next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE,
+                next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE || next == Step.ZONES,
             canGoBack = next != Step.ROOT,
+            footer = if (next == Step.CLOCK) clockPreview() else null,
         )
     }
 
@@ -1055,7 +1060,7 @@ class SetupView(
             if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
         }
         listScroll = old.listScroll
-        open(if (old.step == Step.THEME || old.step == Step.CLOCK) old.step else Step.ROOT, old.split.scrolledTo)
+        open(if (old.step == Step.THEME || old.step == Step.CLOCK || old.step == Step.ZONES) old.step else Step.ROOT, old.split.scrolledTo)
     }
 
     /** Drops a find that needs files from a drive which is no longer there. */
@@ -1076,26 +1081,74 @@ class SetupView(
      * can't set the unit's time or zone, so that is left to Android's date settings.
      */
     private fun clock() = list(
-        listOf(
-            Row.Pick(
-                R.string.row_time_zone,
-                General.zones.map { it.first },
-                chosen = General.zone(context),
-            ) {
-                General.setZone(context, it)
-                retheme()
+        listOfNotNull(
+            // Its list is long, so it has a page of its own.
+            Row.Link(R.string.row_time_zone, value = zoneName()) {
+                open(Step.ZONES)
             },
-            Row.Switch(R.string.row_daylight, General.timeZone(context).useDaylightTime(), enabled = false) {},
-            Row.Switch(R.string.row_auto_time, Settings.Global.getInt(context.contentResolver, Settings.Global.AUTO_TIME, 0) == 1) {
-                show(Intent(Settings.ACTION_DATE_SETTINGS))
+            daylightRow(),
+            // On, Yoder's clocks take the unit's time zone. Choosing a zone switches it off.
+            Row.Switch(R.string.row_auto_time, General.zone(context) == 0) {
+                val here = unitZone()
+                General.setZone(context, if (General.zone(context) != 0) 0 else if (here > 0) here else MOUNTAIN)
+                post { retheme() }
             },
             Row.Switch(R.string.row_hour_24, General.hour24(context)) {
                 General.setHour24(context, !General.hour24(context))
                 post { retheme() }
             },
+            // Not on Toyota's page.
+            Row.Pick(
+                R.string.row_title_bar,
+                listOf(R.string.title_bar_time, R.string.title_bar_date, R.string.title_bar_both),
+                chosen = General.titleBar(context),
+                save = { General.setTitleBar(context, it) },
+                chose = { retheme() },
+            ),
         ),
-    ).apply {
-        addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    )
+
+    private fun zones() = column().apply {
+        addView(rule())
+        General.zones.forEachIndexed { index, zone ->
+            if (index == 0) return@forEachIndexed // Auto is the Clock page's own switch.
+            val row = option(index == General.zone(context)).apply {
+                addView(text(zone.first, 5f))
+                setOnClickListener {
+                    General.setZone(context, index)
+                    // Not while this row is still handling its tap: the whole page is about to be replaced.
+                    post {
+                        open(Step.CLOCK)
+                        retheme()
+                    }
+                }
+            }
+            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
+            addView(rule())
+        }
+    }
+
+    /** Which of the zones the unit itself is set to, or -1 if none of them. */
+    private fun unitZone() = General.zones.indexOfFirst { it.second == TimeZone.getDefault().id }
+
+    /** The zone the clocks are showing. */
+    private fun zoneName(): String {
+        val index = General.zone(context).takeIf { it != 0 } ?: unitZone()
+        return if (index > 0) context.getString(General.zones[index].first) else TimeZone.getDefault().displayName
+    }
+
+    /** Only for a chosen time zone: on Auto, daylight saving is automatic too. */
+    private fun daylightRow(): Row? {
+        val id = General.zones[General.zone(context)].second ?: return null
+        val observed = TimeZone.getTimeZone(id).useDaylightTime() // Arizona and Hawaii don't.
+        return Row.Switch(R.string.row_daylight, observed && General.daylight(context), enabled = observed) {
+            General.setDaylight(context, !General.daylight(context))
+            post { retheme() }
+        }
+    }
+
+    /** The time as it will be written, which stays put under the Clock page's rows. */
+    private fun clockPreview() = FrameLayout(context).apply {
         val time = TextClock(context).apply {
             General.apply(this, "h:mm a", "H:mm")
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
@@ -1104,10 +1157,7 @@ class SetupView(
             gravity = Gravity.CENTER
             background = GradientDrawable().apply { setColor(palette.veil(40)) }
         }
-        addView(time, LinearLayout.LayoutParams(px(32f), px(9.6f)).apply {
-            gravity = Gravity.END
-            setMargins(0, px(2f), 0, px(2f))
-        })
+        addView(time, FrameLayout.LayoutParams(px(32f), px(9.6f), Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
     private fun updateSettings() = list(
@@ -1446,6 +1496,7 @@ class SetupView(
     }
 
     private companion object {
+        const val MOUNTAIN = 3 // In General.zones.
         const val NOTICE_MILLIS = 2500L
         const val TICK_MILLIS = 500L
         const val CONNECT_MILLIS = 30_000L
