@@ -150,7 +150,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             playerPage -> R.string.menu_audio
             else -> R.string.radio_title
         })
-        edge.back.visibility = if (source && returnTo != null) VISIBLE else INVISIBLE
+        edge.back.visibility = INVISIBLE // A source is picked rather than backed out of.
         edge.visibility = if (playing) GONE else VISIBLE // What is playing takes the whole width.
         while (edge.childCount > 1) edge.removeViewAt(1) // The station list's scrollbar.
         showCategories(next)
