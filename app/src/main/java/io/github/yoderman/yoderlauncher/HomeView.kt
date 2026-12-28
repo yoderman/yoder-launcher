@@ -229,7 +229,7 @@ class HomeView(context: Context, layout: HomeLayout, private val actions: HomeAc
     }
 
     private fun clock(narrow: Boolean) = FrameLayout(context).apply {
-        background = CardDrawable(u)
+        background = skin.card(u)
         val time = TextClock(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
             setTextColor(palette.ink)

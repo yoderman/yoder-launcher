@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.ColorFilter
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
@@ -21,7 +22,6 @@ import android.view.View
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.PI
@@ -42,19 +42,23 @@ class ScreenMetrics(context: Context) {
     val rowHeight: Int // Of a list under the title bar.
     val headroom: Int // Between the title bar and the first row.
     val sidePadding: Int
-    val width: Int
+    val width: Int // Of the area pages are laid out in, which is the screen less the skin's edges.
     val height: Int
+    val edges: Rect
 
     init {
         val screen = DisplayMetrics()
         @Suppress("DEPRECATION") // The replacement needs Android 11.
         context.getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(screen)
-        width = max(screen.widthPixels, screen.heightPixels)
-        height = min(screen.widthPixels, screen.heightPixels)
-        u = height / 100f
+        val screenWidth = max(screen.widthPixels, screen.heightPixels)
+        val screenHeight = min(screen.widthPixels, screen.heightPixels)
+        u = screenHeight / 100f
+        edges = skin.edges(u)
+        width = screenWidth - edges.left - edges.right
+        height = screenHeight - edges.top - edges.bottom
         // Capped by width too, so the four tiles always fit on a squarer screen.
         menuUnit = min(u, width * 0.00586f)
-        barHeight = (u * 14).roundToInt()
+        barHeight = skin.barHeight(u)
         rowHeight = (u * 12.6f).roundToInt()
         headroom = (u * 3.5f).roundToInt()
         sidePadding = max(u * 2.4f, 16 * screen.density).roundToInt() // Clear of rounded corners.
@@ -76,12 +80,12 @@ fun android.view.View.padClearOfCutout(left: Int, right: Int) {
  * over the bar's right end.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Built in code; the touch listener only dims.
-class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(context) {
+class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : PageBar(context) {
     private lateinit var label: TextView
 
-    fun setTitle(title: Int) = label.setText(title)
+    override fun setTitle(title: Int) = label.setText(title)
 
-    fun setTitle(title: CharSequence) {
+    override fun setTitle(title: CharSequence) {
         label.text = title
     }
 
@@ -134,7 +138,7 @@ class CardDrawable(private val u: Float) : Drawable() {
         color = theme.border
     }
 
-    override fun onBoundsChange(bounds: android.graphics.Rect) {
+    override fun onBoundsChange(bounds: Rect) {
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         // The checks start at the bottom edge.

@@ -51,7 +51,7 @@ abstract class WidgetCard(context: Context, protected val u: Float, private val 
     }
 
     init {
-        background = CardDrawable(u)
+        background = skin.card(u)
         isClickable = true
     }
 

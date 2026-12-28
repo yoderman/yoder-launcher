@@ -253,7 +253,12 @@ class MapActivity : Activity() {
             addView(info, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         }
-        setContentView(root)
+        // Everything, the map included, sits in what the skin's edges leave.
+        setContentView(FrameLayout(this).apply {
+            addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+                metrics.edges.let { setMargins(it.left, it.top, it.right, it.bottom) }
+            })
+        })
         // Changing the language builds the screen again, from Setup.
         if (savedInstanceState?.getBoolean(IN_SETUP) == true) {
             setup.reset()
@@ -403,7 +408,7 @@ class MapActivity : Activity() {
     }
 
     private fun newHomeBar(): View =
-        TitleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
+        skin.titleBar(this, R.string.home_title) { showPage(Page.MENU) }.apply { visibility = View.GONE }
 
     private fun newSetup(): SetupView =
         SetupView(this, { showPage(Page.MENU) }, ::retheme, ::restyleMap).apply { visibility = View.GONE }

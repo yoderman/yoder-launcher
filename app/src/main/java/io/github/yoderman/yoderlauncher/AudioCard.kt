@@ -57,7 +57,7 @@ class AudioCard(
     }
 
     init {
-        background = CardDrawable(u)
+        background = skin.card(u)
     }
 
     override fun onAttachedToWindow() {

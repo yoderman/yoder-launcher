@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import kotlin.concurrent.thread
@@ -32,7 +31,7 @@ class AppsView(context: Context, onTitle: () -> Unit) : LinearLayout(context) {
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val bar = TitleBar(context, R.string.menu_apps, onTitle)
+    private val bar = skin.titleBar(context, R.string.menu_apps, onTitle)
     private val categories: CategoryList
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
     private val edge = EdgeColumn(context) { stepBack() }

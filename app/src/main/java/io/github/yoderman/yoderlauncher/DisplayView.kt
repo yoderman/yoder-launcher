@@ -83,7 +83,7 @@ class DisplayView(
         val title = if (adjusting) R.string.display_general else R.string.menu_display
         val page = column()
         page.addView(
-            TitleBar(context, title) { if (!stepBack()) leave() },
+            skin.titleBar(context, title) { if (!stepBack()) leave() },
             LinearLayout.LayoutParams(MATCH_PARENT, metrics.barHeight),
         )
         if (adjusting) brightness(page) else main(page)
@@ -230,7 +230,7 @@ class DisplayView(
         }
         split.show(rows, rows = true, canGoBack = false)
         val screen = column().apply {
-            addView(TitleBar(context, R.string.menu_setup) {}, LinearLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
+            addView(skin.titleBar(context, R.string.menu_setup) {}, LinearLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
             addView(split, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         // Drawn once, off the screen.
@@ -297,10 +297,7 @@ class DisplayView(
 
     private fun button(label: Int, size: Float, action: () -> Unit) = text(context.getString(label), size).apply {
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
-            setColor(palette.primary)
-            setStroke(1, palette.veil(77))
-        }
+        background = skin.button(palette.primary, 77)
         foreground = pressed()
         isClickable = true
         setOnClickListener { action() }

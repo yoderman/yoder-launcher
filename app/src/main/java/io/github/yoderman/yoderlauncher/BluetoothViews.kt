@@ -25,10 +25,7 @@ private fun Context.words(text: CharSequence, size: Float, u: Float) = AppText(t
     setTextColor(palette.ink)
 }
 
-private fun box(fill: Int, edge: Int = 66) = GradientDrawable().apply {
-    setColor(fill)
-    setStroke(1, palette.veil(edge))
-}
+private fun box(fill: Int, edge: Int = 66) = skin.button(fill, edge)
 
 private fun Context.hairline() = View(this).apply {
     setBackgroundColor(palette.rule)

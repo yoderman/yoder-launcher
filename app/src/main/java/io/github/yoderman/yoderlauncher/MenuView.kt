@@ -46,7 +46,7 @@ private fun menuTile(context: Context, metrics: ScreenMetrics, item: MenuItem) =
     val mu = metrics.menuUnit
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.CENTER_HORIZONTAL
-    background = CardDrawable(metrics.u)
+    background = skin.card(metrics.u)
     foreground = pressed(palette.veil(36), 0f)
     setPadding(0, (mu * 2.4f).roundToInt(), 0, (mu * 2.6f).roundToInt())
     addView(ImageView(context).apply {
@@ -90,7 +90,7 @@ class MenuView(
 ) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
 
-    private val bar = TitleBar(context, title, onTitle)
+    private val bar = skin.titleBar(context, title, onTitle)
     private val sliding = mutableListOf<android.view.View>()
 
     /**
