@@ -32,13 +32,13 @@ class Palette(
     val pill: Int, // The menu's Display button.
     val day: Boolean = false,
 ) {
-    val bar = if (day) rgb(0xF1F2F4) else Color.BLACK
+    val bar = if (day) Color.WHITE else Color.BLACK
     val barInk = if (day) rgb(0x2B2D33) else rgb(0xF4F4F6)
-    val icon = if (day) rgb(0x2B2D33) else Color.WHITE
+    val icon = if (day) accent else Color.WHITE
     val onSelected = if (day) Color.WHITE else ink // On the chosen category.
     val scrim = if (day) argb(0xB0E9EBEF) else argb(0xB804080E) // Over the map behind the menu.
-    val backing = if (day) argb(0x8CE2E5EB) else argb(0x9604080D) // Behind Home's cards.
-    val blurredBacking = if (day) argb(0x6BE2E5EB) else argb(0x6604080D) // The same over a blurred map.
+    val backing = if (day) argb(0xB4DFE3EC) else argb(0x9604080D) // Behind Home's cards.
+    val blurredBacking = if (day) argb(0x8CDFE3EC) else argb(0x6604080D) // The same over a blurred map.
     val dim = if (day) argb(0x783C404A) else argb(0x9403050A) // Behind a popup.
     val field = if (day) Color.WHITE else argb(0x8C000000) // Where text is typed.
 
@@ -63,12 +63,13 @@ class Palette(
     }
 }
 
-private fun dayPalette(accent: Int, lit: Int, list: Int, selected: Int, cardBottom: Int, glow: Int) = Palette(
-    title = rgb(0x2B2D33), ink = rgb(0x26282F), accent = accent, lit = lit,
-    panelTop = rgb(0xF4F5F7), panelBottom = rgb(0xDCDEE3), list = list, selected = selected,
-    line = rgb(0x282C38), cardTop = rgb(0xFBFBFC), cardMiddle = rgb(0xEDEEF1), cardBottom = cardBottom,
-    glow = glow, dot = accent, border = argb(0x735A6070), hint = rgb(0x6B6F7C),
-    popup = rgb(0xF7F8FA), glass = rgb(0x687086), pill = Color.WHITE, day = true,
+/** By day: flat white cards and pages, with the theme's colour for titles, icons and what is chosen. */
+private fun dayPalette(accent: Int, list: Int) = Palette(
+    title = accent, ink = rgb(0x22252C), accent = accent, lit = accent,
+    panelTop = Color.WHITE, panelBottom = Color.WHITE, list = list, selected = accent,
+    line = rgb(0x5A6484), cardTop = Color.WHITE, cardMiddle = Color.WHITE, cardBottom = Color.WHITE,
+    glow = Color.TRANSPARENT, dot = accent, border = rgb(0xC9CEDA), hint = rgb(0x6B6F7C),
+    popup = Color.WHITE, glass = rgb(0xF8F9FB), pill = Color.WHITE, day = true,
 )
 
 /** The colours to build views with: the chosen theme's, by night or by day. */
@@ -95,10 +96,7 @@ enum class Theme(
             glow = argb(0x616074D6), dot = rgb(0x96A5EB), border = argb(0xE0D6DAEE), hint = rgb(0xC4C8E4),
             popup = rgb(0x090C14), glass = rgb(0x687086), pill = rgb(0x60687E),
         ),
-        day = dayPalette(
-            accent = rgb(0x5668A8), lit = rgb(0x6B7FC4), list = rgb(0xC3CBE0), selected = rgb(0x66739F),
-            cardBottom = rgb(0xC9D2EE), glow = argb(0x386074D6),
-        ),
+        day = dayPalette(accent = rgb(0x2F5BD0), list = rgb(0xE8EBF3)),
     ),
     AMBER(
         R.string.value_amber,
@@ -110,10 +108,7 @@ enum class Theme(
             glow = argb(0x57D67D28), dot = rgb(0xFFBE7D), border = argb(0xE0D6DAEE), hint = rgb(0xE4D0B4),
             popup = rgb(0x120C07), glass = rgb(0x687086), pill = rgb(0x60687E),
         ),
-        day = dayPalette(
-            accent = rgb(0xBC7412), lit = rgb(0xDE8D20), list = rgb(0xEBDAC3), selected = rgb(0xAC6F1B),
-            cardBottom = rgb(0xF5DEBC), glow = argb(0x3DE87F1A),
-        ),
+        day = dayPalette(accent = rgb(0xBC7412), list = rgb(0xF4EDE2)),
     ),
     GREEN(
         R.string.value_green,
@@ -125,10 +120,7 @@ enum class Theme(
             glow = argb(0x5741DC28), dot = rgb(0x8CFF6E), border = argb(0xE0D6DAEE), hint = rgb(0xC8E8C4),
             popup = rgb(0x071007), glass = rgb(0x687086), pill = rgb(0x60687E),
         ),
-        day = dayPalette(
-            accent = rgb(0x23931A), lit = rgb(0x35C122), list = rgb(0xC4E2BF), selected = rgb(0x2A8C1C),
-            cardBottom = rgb(0xC6EFBD), glow = argb(0x3D41DC28),
-        ),
+        day = dayPalette(accent = rgb(0x23931A), list = rgb(0xE6F1E4)),
     ),
     RED(
         R.string.value_red,
@@ -140,10 +132,7 @@ enum class Theme(
             glow = argb(0x57BE3250), dot = rgb(0xFF96AF), border = argb(0xE0D6DAEE), hint = rgb(0xE4C4CE),
             popup = rgb(0x12090C), glass = rgb(0x687086), pill = rgb(0x60687E),
         ),
-        day = dayPalette(
-            accent = rgb(0xA92C45), lit = rgb(0xC23F5B), list = rgb(0xE5C6CC), selected = rgb(0x9C3450),
-            cardBottom = rgb(0xF1CDD4), glow = argb(0x33BE3250),
-        ),
+        day = dayPalette(accent = rgb(0xA92C45), list = rgb(0xF3E8EA)),
     ),
     MONOCHROME(
         R.string.value_monochrome,
@@ -155,10 +144,7 @@ enum class Theme(
             glow = argb(0x4DAAAAAA), dot = rgb(0xE1E1E1), border = argb(0xE0E0E0E0), hint = rgb(0xC8C8C8),
             popup = rgb(0x0E0E0E), glass = rgb(0x707070), pill = rgb(0x686868),
         ),
-        day = dayPalette(
-            accent = rgb(0x555555), lit = rgb(0x6E6E6E), list = rgb(0xCCCCCC), selected = rgb(0x6A6A6A),
-            cardBottom = rgb(0xD4D4D4), glow = argb(0x245A5A5A),
-        ),
+        day = dayPalette(accent = rgb(0x555555), list = rgb(0xECECEC)),
     );
 
     companion object {

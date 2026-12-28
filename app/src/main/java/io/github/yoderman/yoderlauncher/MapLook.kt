@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * How the map is coloured: the reference's three styles by day, and one night map for all of them.
- * The colours were picked by eye from photos of the reference.
+ * How the map is coloured, by day and by night. Styles 1 to 3 are the reference's, picked by eye from
+ * photos of it; the night maps are our own.
  */
 enum class MapLook(
     private val land: String,
@@ -31,10 +31,15 @@ enum class MapLook(
         "#beb8d6", "#b2accd", "#68b3b6", "#465cbc", "#a8a2c6", "#f0eeb6", "#8a87a6", "#eceabf", "#eda443", "#a96f22",
         ink = "#25224a",
     ),
-    NIGHT(
-        "#5b5f63", "#54585c", "#506257", "#2c4560", "#696d72", "#d3e4ea", "#3f4347", "#aebcc2", "#d9782c", "#6e3c14",
-        ink = "#ffffff", halo = "rgba(20,22,24,.85)",
+    NAVY(
+        "#151b31", "#19203a", "#172f30", "#0b2b57", "#212a48", "#56639a", "#0f1428", "#3b4670", "#c9772f", "#5a3310",
+        ink = "#dce1f8", halo = "rgba(10,12,24,.9)",
+    ),
+    NEAR_BLACK(
+        "#111315", "#15181b", "#132219", "#0b2032", "#1d2125", "#565d66", "#07080a", "#383e45", "#b86a28", "#4e2c0e",
+        ink = "#d8dbdf", halo = "rgba(8,9,10,.9)",
     );
+
 
     /** Colours [style] and thins it out, so that less crowds the roads. */
     fun paint(style: String): String {
@@ -81,8 +86,8 @@ enum class MapLook(
             else -> null
         }
         when {
-            type == "hillshade" -> if (this == NIGHT) {
-                paint.put("hillshade-shadow-color", "#1e2022").put("hillshade-accent-color", "#1e2022")
+            type == "hillshade" -> if (this in nights) {
+                paint.put("hillshade-shadow-color", "#05070c").put("hillshade-accent-color", "#05070c")
                     .put("hillshade-highlight-color", "rgba(255,255,255,0.12)")
             }
             type == "symbol" -> if (paint.has("text-color") && "shield" !in id) {
@@ -154,21 +159,31 @@ enum class MapLook(
         private const val SIDE_ROAD_WIDTH = 0.7
         private const val ROAD_WIDTH = 1.4
 
-        /** The styles to choose from in Setup. The first is the default. */
-        val styles = listOf(STYLE_1, STYLE_2, STYLE_3)
+        /** The day styles to choose from in Setup. The first is the default. */
+        val styles get() = listOf(STYLE_1, STYLE_2, STYLE_3)
 
-        fun style(context: Context): MapLook =
-            preferences(context).getString(STYLE, null).let { name -> styles.firstOrNull { it.name == name } } ?: STYLE_1
+        /** The night maps to choose from. The first is the default. */
+        val nights get() = listOf(NAVY, NEAR_BLACK)
 
-        fun choose(context: Context, style: MapLook) {
-            preferences(context).edit().putString(STYLE, style.name).apply()
+        fun style(context: Context) = saved(context, STYLE, styles)
+
+        fun night(context: Context) = saved(context, NIGHT_STYLE, nights)
+
+        private fun saved(context: Context, key: String, from: List<MapLook>): MapLook {
+            val name = preferences(context).getString(key, null)
+            return from.firstOrNull { it.name == name } ?: from.first()
+        }
+
+        fun choose(context: Context, look: MapLook) {
+            preferences(context).edit().putString(if (look in nights) NIGHT_STYLE else STYLE, look.name).apply()
         }
 
         /** What the map should look like now. */
-        fun current(context: Context) = if (Theme.dayMode) style(context) else NIGHT
+        fun current(context: Context) = if (Theme.dayMode) style(context) else night(context)
 
         private fun preferences(context: Context) = context.getSharedPreferences("map", Context.MODE_PRIVATE)
 
         private const val STYLE = "style"
+        private const val NIGHT_STYLE = "night_style"
     }
 }

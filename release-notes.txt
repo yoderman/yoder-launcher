@@ -1,1 +1,1 @@
-Sliding pages (Setup > General > Animation turns them off): the Menu slides in from the right of Home over the still map. Opening the full screen map, Home's title bar leaves upwards, the button strip comes in from the left and the map glides to centre the car.
+New light theme with white cards, color accents and a white map button strip, and two dark maps: navy and near black. Choose maps in Setup > Navigation > Detailed Navi. Settings > Map Color Customization.

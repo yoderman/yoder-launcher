@@ -198,6 +198,7 @@ class SetupView(
         Row.Toggle(R.string.navi_border, on = true),
         Row.Link(R.string.map_color_title) {
             naviScroll = split.scrolledTo
+            pictured = null
             open(Step.MAP_COLOR)
         },
         Row.Toggle(R.string.navi_speed_limit, on = SpeedSign.shown(context)) { SpeedSign.setShown(context, it) },
@@ -208,6 +209,7 @@ class SetupView(
     )
 
     private var naviScroll = 0
+    private var pictured: MapLook? = null // The one last tapped in Map Color Customization.
     private var section = 0
     private var unrolled: Int? = null // The label of the row whose choices are showing.
     private var emptyTitle = R.string.menu_setup
@@ -728,30 +730,50 @@ class SetupView(
         full.addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
-    /** The reference's Map Color Customization: the styles beside a picture of the one chosen. */
+    /**
+     * The reference's Map Color Customization: the looks beside a picture of one. Ours has a column for
+     * the day and one for the night.
+     */
     private fun mapColours(): View = LinearLayout(context).apply {
-        val chosen = MapLook.style(context)
-        fun choose(style: MapLook) {
-            MapLook.choose(context, style)
+        val day = MapLook.style(context)
+        val night = MapLook.night(context)
+        val shown = pictured ?: MapLook.current(context)
+        fun choose(vararg looks: MapLook) {
+            looks.forEach { MapLook.choose(context, it) }
+            pictured = looks.first()
             // Not while the button is still handling its tap: the page is about to be replaced.
             post {
                 open(Step.MAP_COLOR)
                 restyleMap()
             }
         }
-        val names = listOf(R.string.map_style_1, R.string.map_style_2, R.string.map_style_3)
-        val pictures = listOf(R.drawable.map_style_1, R.drawable.map_style_2, R.drawable.map_style_3)
-        val choices = column().apply { setPadding(px(4.6f), px(3.2f), px(3f), px(4f)) }
         fun size() = LinearLayout.LayoutParams(MATCH_PARENT, px(9.6f)).apply { bottomMargin = px(1.6f) }
-        MapLook.styles.forEachIndexed { index, style ->
-            choices.addView(button(names[index], primary = style == chosen) { choose(style) }, size())
+        fun looks(title: Int, looks: List<MapLook>, chosen: MapLook) = column().apply {
+            addView(text(title, 4.4f).apply { gravity = Gravity.CENTER }, size())
+            for (look in looks) addView(button(mapName(look), primary = look == chosen) { choose(look) }, size())
         }
+        val columns = LinearLayout(context).apply {
+            addView(looks(R.string.value_day, MapLook.styles, day), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(
+                looks(R.string.value_night, MapLook.nights, night),
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(1.6f) },
+            )
+        }
+        val choices = column().apply { setPadding(px(4.6f), px(3.2f), px(3f), px(4f)) }
+        choices.addView(columns, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         choices.addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        choices.addView(button(R.string.map_style_default) { choose(MapLook.styles.first()) }, size())
-        addView(choices, LinearLayout.LayoutParams(px(42f), MATCH_PARENT))
+        choices.addView(
+            button(R.string.map_style_default) {
+                val first = if (shown in MapLook.nights) MapLook.nights.first() else MapLook.styles.first()
+                val other = if (shown in MapLook.nights) MapLook.styles.first() else MapLook.nights.first()
+                choose(first, other)
+            },
+            size(),
+        )
+        addView(choices, LinearLayout.LayoutParams(px(62f), MATCH_PARENT))
         addView(
             ImageView(context).apply {
-                setImageResource(pictures[MapLook.styles.indexOf(chosen)])
+                setImageResource(mapPicture(shown))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(0, px(3.2f), 0, px(4f))
             },
@@ -759,6 +781,22 @@ class SetupView(
         )
         val edge = EdgeColumn(context, ::back)
         addView(edge, LinearLayout.LayoutParams(edge.baseWidth, MATCH_PARENT))
+    }
+
+    private fun mapName(look: MapLook) = when (look) {
+        MapLook.STYLE_1 -> R.string.map_style_1
+        MapLook.STYLE_2 -> R.string.map_style_2
+        MapLook.STYLE_3 -> R.string.map_style_3
+        MapLook.NAVY -> R.string.map_navy
+        MapLook.NEAR_BLACK -> R.string.map_near_black
+    }
+
+    private fun mapPicture(look: MapLook) = when (look) {
+        MapLook.STYLE_1 -> R.drawable.map_style_1
+        MapLook.STYLE_2 -> R.drawable.map_style_2
+        MapLook.STYLE_3 -> R.drawable.map_style_3
+        MapLook.NAVY -> R.drawable.map_navy
+        MapLook.NEAR_BLACK -> R.drawable.map_near_black
     }
 
     private fun pick(network: Network) {

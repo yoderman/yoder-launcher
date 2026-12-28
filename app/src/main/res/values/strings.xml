@@ -394,4 +394,6 @@
     <string name="phone_remove_favorite">Remove Favorite</string>
     <string name="phone_dialing">Dialing…</string>
     <string name="phone_no_phone">No phone is connected.</string>
+    <string name="map_navy">Navy</string>
+    <string name="map_near_black">Near black</string>
 </resources>
