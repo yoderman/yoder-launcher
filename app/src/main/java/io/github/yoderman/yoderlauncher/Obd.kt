@@ -33,7 +33,7 @@ object Obd {
      */
     fun data(answer: String, command: String): IntArray? {
         val service = command.substring(0, 2).toInt(16) + 0x40
-        val prefix = "%02X%s".format(Locale.US, service, command.substring(2, 4))
+        val prefix = "%02X%s".format(Locale.US, service, command.substring(2))
         val lines = answer.split('\r', '\n').map { it.replace(" ", "").trim() }.filter { it.isNotEmpty() }
         val parts = lines.filter { it.length > 2 && it[1] == ':' }
         val candidates = if (parts.isEmpty()) lines else listOf(parts.joinToString("") { it.substring(2) })
@@ -46,6 +46,29 @@ object Obd {
     fun temperature(probe: Probe, data: IntArray): Double? {
         if (data.size < probe.first + 2) return null
         return probe.celsius(data[probe.first] * 256 + data[probe.first + 1])
+    }
+
+    /** One thing the trans temp scan asks: a [command] sent with [header]. */
+    class Question(val header: String, val command: String)
+
+    /**
+     * Everything the scan asks, on the car's [protocol] as the adapter numbers it (3 is ISO 9141-2,
+     * 4 and 5 are KWP, 6 to 9 CAN): first the requests owners have reported, then every one of
+     * Toyota's mode 21. All of them only read. Each is put to the default address and to those the
+     * engine and transmission computers are likely to have.
+     */
+    fun scan(protocol: Char): List<Question> {
+        val headers = when (protocol) {
+            '3' -> listOf("686AF1", "6C10F1", "8210F1", "8218F1")
+            '4', '5' -> listOf("C133F1", "8110F1", "8118F1")
+            '6', '8' -> listOf("7DF", "7E0", "7E1", "7E2")
+            else -> listOf("") // Left as the adapter has it.
+        }
+        val known = listOf("21D9", "2182", "221940", "221E1C")
+        val sweep = (0..255).map { "21%02X".format(Locale.US, it) } - known.toSet()
+        return listOf(known, sweep).flatMap { commands ->
+            headers.flatMap { header -> commands.map { Question(header, it) } }
+        }
     }
 
     /** Miles per US gallon from road speed and the air going into a petrol engine, which is an estimate. */
