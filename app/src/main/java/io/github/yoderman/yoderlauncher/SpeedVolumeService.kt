@@ -27,7 +27,8 @@ private const val ADDED = "added" // Kept, so a boost cut off by a restart is st
 
 /**
  * Turns the media volume up with GPS speed, as chosen under Audio > Sound. It is a service of its
- * own so that it carries on while another app is on the screen.
+ * own so that it carries on while another app is on the screen. Where the Yoder Volume app is
+ * installed, that does this instead: it is only told what was chosen.
  */
 class SpeedVolumeService : Service() {
     private lateinit var audio: AudioManager
@@ -65,7 +66,7 @@ class SpeedVolumeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android wants this within seconds of the start, even when stopping again straight after.
         startForeground(1, notification())
-        if (level(this) == Leveler.Level.OFF || !mayLocate(this)) {
+        if (ownLevel(this) == Leveler.Level.OFF || !mayLocate(this)) {
             apply(0)
             stopSelf()
             return START_NOT_STICKY
@@ -86,7 +87,7 @@ class SpeedVolumeService : Service() {
 
     private fun onFix(fix: Location) {
         if (!fix.hasSpeed()) return
-        leveler.update(level(this), fix.speed * MPH, SystemClock.elapsedRealtime())
+        leveler.update(ownLevel(this), fix.speed * MPH, SystemClock.elapsedRealtime())
         apply(leveler.step)
         handler.removeCallbacks(lost)
         handler.postDelayed(lost, LOST_MILLIS)
@@ -128,6 +129,7 @@ class SpeedVolumeService : Service() {
     companion object {
         private const val MPH = 2.23694f // From metres a second.
         private const val LOST_MILLIS = 120_000L
+        private const val VOLUME_APP = "io.github.yoderman.yodervolume"
 
         private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -139,6 +141,24 @@ class SpeedVolumeService : Service() {
             return Leveler.Level.entries.firstOrNull { it.name == name } ?: Leveler.Level.OFF
         }
 
+        /** Tells Yoder Volume what is chosen. False when it isn't there to do the job. */
+        private fun handOver(context: Context): Boolean {
+            val message = Intent("$VOLUME_APP.SPEED_LEVEL")
+                .setPackage(VOLUME_APP)
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                .putExtra("level", level(context).name)
+            if (context.packageManager.queryBroadcastReceivers(message, 0).isEmpty()) return false
+            context.sendBroadcast(message)
+            return true
+        }
+
+        /** The level for this app's own service, which stays off while Yoder Volume has the job. */
+        private fun ownLevel(context: Context): Leveler.Level {
+            val there = Intent("$VOLUME_APP.SPEED_LEVEL").setPackage(VOLUME_APP)
+            val handled = context.packageManager.queryBroadcastReceivers(there, 0).isNotEmpty()
+            return if (handled) Leveler.Level.OFF else level(context)
+        }
+
         fun choose(context: Context, level: Leveler.Level) {
             preferences(context).edit().putString(LEVEL, level.name).apply()
             sync(context)
@@ -146,7 +166,8 @@ class SpeedVolumeService : Service() {
 
         /** Starts or stops the service to match the setting. Call only while the app is on the screen. */
         fun sync(context: Context) {
-            val on = level(context) != Leveler.Level.OFF && mayLocate(context)
+            handOver(context)
+            val on = ownLevel(context) != Leveler.Level.OFF && mayLocate(context)
             // When off, it still has to run once if some of the volume is its own.
             val service = Intent(context, SpeedVolumeService::class.java)
             if (on || preferences(context).getInt(ADDED, 0) > 0) {
