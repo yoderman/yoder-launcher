@@ -381,6 +381,7 @@ class SetupView(
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
                 next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE,
             canGoBack = next != Step.ROOT,
+            footer = if (next == Step.CLOCK) clockPreview() else null,
         )
     }
 
@@ -1093,9 +1094,19 @@ class SetupView(
                 General.setHour24(context, !General.hour24(context))
                 post { retheme() }
             },
+            // Not on Toyota's page.
+            Row.Pick(
+                R.string.row_title_bar,
+                listOf(R.string.title_bar_time, R.string.title_bar_date, R.string.title_bar_both),
+                chosen = General.titleBar(context),
+                save = { General.setTitleBar(context, it) },
+                chose = { retheme() },
+            ),
         ),
-    ).apply {
-        addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    )
+
+    /** The time as it will be written, which stays put under the Clock page's rows. */
+    private fun clockPreview() = FrameLayout(context).apply {
         val time = TextClock(context).apply {
             General.apply(this, "h:mm a", "H:mm")
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 5)
@@ -1104,10 +1115,7 @@ class SetupView(
             gravity = Gravity.CENTER
             background = GradientDrawable().apply { setColor(palette.veil(40)) }
         }
-        addView(time, LinearLayout.LayoutParams(px(32f), px(9.6f)).apply {
-            gravity = Gravity.END
-            setMargins(0, px(2f), 0, px(2f))
-        })
+        addView(time, FrameLayout.LayoutParams(px(32f), px(9.6f), Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
     private fun updateSettings() = list(

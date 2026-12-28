@@ -75,6 +75,11 @@ object General {
 
     fun setHour24(context: Context, on: Boolean) = put(context, HOUR_24, on)
 
+    /** What the title bar shows: 0 the time, 1 the date, 2 both. */
+    fun titleBar(context: Context) = preferences(context).getInt(TITLE_BAR, 0)
+
+    fun setTitleBar(context: Context, index: Int) = put(context, TITLE_BAR, index)
+
     fun zone(context: Context): Int {
         val chosen = preferences(context).getString(ZONE, null)
         return zones.indexOfFirst { it.second == chosen }.coerceAtLeast(0)
@@ -104,4 +109,5 @@ object General {
     private const val ANIMATION = "animation"
     private const val HOUR_24 = "hour_24"
     private const val ZONE = "zone"
+    private const val TITLE_BAR = "title_bar"
 }

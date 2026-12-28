@@ -337,4 +337,9 @@
     <string name="gauge_tap">%1$s · toucher pour changer</string>
     <string name="gauge_reply">%1$s · réponse : %2$s</string>
     <string name="gauge_not_connected">Adaptateur véhicule : non connecté</string>
+    <string name="row_title_bar">Barre de titre</string>
+    <string name="title_bar_time">Heure</string>
+    <string name="title_bar_date">Date</string>
+    <string name="title_bar_both">Les deux</string>
+    <string name="weather_radar_offline">Le radar nécessite une connexion Internet</string>
 </resources>

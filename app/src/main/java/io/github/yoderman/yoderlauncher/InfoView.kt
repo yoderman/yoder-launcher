@@ -12,6 +12,7 @@ import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -30,6 +31,7 @@ import kotlin.math.roundToInt
 class InfoView(
     context: Context,
     private val position: () -> Pair<Double, Double>?,
+    private val mapStyle: ((String, Boolean) -> Unit) -> Unit,
     private val leave: () -> Unit,
 ) : LinearLayout(context) {
     private enum class Page { TILES, WEATHER, GAUGES }
@@ -40,12 +42,13 @@ class InfoView(
     private val body = FrameLayout(context)
     private val preferences = context.getSharedPreferences("info", Context.MODE_PRIVATE)
     private var page = Page.TILES
-    private var tab = 0 // Current, 3 Day, 6/12 Hour.
+    private var tab = 0 // Current, 3 Day, 6/12 Hour, or the map.
     private var shown = false
 
     // The parts that change while a page is up.
     private var weatherSplit: SplitView? = null
     private var gauges: GaugePage? = null
+    private var radar: RadarMap? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -67,6 +70,7 @@ class InfoView(
 
     /** Keeps the place [old] was at, when the colours change. */
     fun takeOver(old: InfoView) {
+        old.showing(false)
         tab = old.tab
         go(old.page)
         shown = false
@@ -89,10 +93,19 @@ class InfoView(
             post(tick)
         }
         VehicleLink.watching = on && page == Page.GAUGES
-        if (on) gauges?.show()
+        if (on) gauges?.show() else closeRadar()
+    }
+
+    private fun closeRadar() {
+        radar?.let {
+            it.close()
+            (it.parent as? ViewGroup)?.removeView(it)
+        }
+        radar = null
     }
 
     private fun go(next: Page) {
+        closeRadar()
         page = next
         weatherSplit = null
         gauges = null
@@ -142,7 +155,7 @@ class InfoView(
             Category(R.string.weather_6_12, 0),
             Category(R.string.weather_checked, 0, inert = true),
             Category(R.string.weather_national, 0, inert = true),
-            Category(R.string.weather_map, 0, inert = true),
+            Category(R.string.weather_map, 0),
         )
         val split = SplitView(context, categories, onSelect = {
             tab = it
@@ -156,8 +169,10 @@ class InfoView(
     private fun showWeather() {
         val split = weatherSplit ?: return
         val here = position()
-        if (shown && here != null) Weather.refresh(context, here.first, here.second)
-        val report = Weather.report
+        if (tab == MAP_TAB && here != null) return showRadar(split, here)
+        closeRadar()
+        if (shown && here != null && tab != MAP_TAB) Weather.refresh(context, here.first, here.second)
+        val report = Weather.report.takeIf { tab != MAP_TAB }
         if (report == null) {
             val message = when {
                 here == null -> R.string.weather_no_position
@@ -207,6 +222,16 @@ class InfoView(
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM))
         column.addView(foot, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         split.show(column, canGoBack = true)
+    }
+
+    private fun showRadar(split: SplitView, here: Pair<Double, Double>) {
+        if (!shown) return
+        val map = radar ?: RadarMap(context, here.first, here.second, mapStyle).also {
+            radar = it
+            it.setPadding(px(1.3f), px(2.3f), 0, px(2f))
+            split.show(it, canGoBack = true)
+        }
+        map.refresh()
     }
 
     private fun current(report: Weather.Report) = LinearLayout(context).apply {
@@ -448,6 +473,7 @@ class InfoView(
     private fun px(units: Float) = (u * units).roundToInt()
 
     private companion object {
+        const val MAP_TAB = 5 // Weather Map's place in the left column.
         const val PROBE = "probe_"
         const val TICK_MILLIS = 30_000L
         const val ANSWER_SHOWN = 24
@@ -465,6 +491,10 @@ private class MpgBar(context: Context, private val u: Float) : View(context) {
     }
     private val label = context.getString(R.string.gauge_mpg)
 
+    init {
+        background = CardDrawable(u)
+    }
+
     var value: Double? = null
         set(next) {
             if (field == next) return
@@ -475,15 +505,6 @@ private class MpgBar(context: Context, private val u: Float) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        paint.style = Paint.Style.FILL
-        paint.color = palette.popup
-        canvas.drawRect(0f, 0f, w, h, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1f
-        paint.color = palette.border
-        canvas.drawRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, paint)
-        paint.style = Paint.Style.FILL
-
         val from = u * 16.7f
         val to = w - u * 25f
         fun x(mpg: Double) = from + (to - from) * (mpg / TOP).toFloat()

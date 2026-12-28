@@ -365,4 +365,9 @@
     <string name="gauge_reply">%1$s · reply: %2$s</string>
     <string name="gauge_not_connected">Vehicle Adapter: Not Connected</string>
     <string name="gauge_mpg" translatable="false">MPG</string>
+    <string name="row_title_bar">Title Bar</string>
+    <string name="title_bar_time">Time</string>
+    <string name="title_bar_date">Date</string>
+    <string name="title_bar_both">Both</string>
+    <string name="weather_radar_offline">Radar needs an internet connection</string>
 </resources>
