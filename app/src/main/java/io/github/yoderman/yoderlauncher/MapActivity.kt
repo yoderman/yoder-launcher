@@ -240,6 +240,8 @@ class MapActivity : Activity() {
         }
 
         layoutMapControls()
+        // A fresh start opens Home.
+        if (savedInstanceState == null) showPage(Page.HOME)
         rail.setOnApplyWindowInsetsListener { _, insets ->
             val inset = insets.displayCutout?.safeInsetLeft ?: 0
             if (inset != cutoutLeft) {
@@ -953,6 +955,14 @@ class MapActivity : Activity() {
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             if (provider in providers) locationManager.requestLocationUpdates(provider, UPDATE_MILLIS, 0f, positionListener)
         }
+    }
+
+    @Deprecated("The file picker answers this way without the AndroidX libraries.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val picture = data?.data
+        if (requestCode != StationArt.REQUEST || resultCode != RESULT_OK || picture == null) return
+        StationArt.chosen(this, picture)
+        audio.renamed()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

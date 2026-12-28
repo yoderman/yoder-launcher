@@ -252,4 +252,8 @@
     <string name="navi_dynamic_route">Ruta dinámica</string>
     <string name="navi_weather">Avisos meteorológicos</string>
     <string name="navi_defaults">Restaurar ajustes predeterminados</string>
+    <string name="radio_picture">Elegir imagen</string>
+    <string name="radio_picture_allow">Permita el almacenamiento y vuelva a elegir la imagen.</string>
+    <string name="radio_picture_no_picker">No hay selector de archivos. Copie la imagen en Yoder/Stations como %1$s.</string>
+    <string name="radio_picture_failed">No se pudo guardar la imagen.</string>
 </resources>

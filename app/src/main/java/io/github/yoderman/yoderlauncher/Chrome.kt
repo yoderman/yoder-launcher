@@ -2,9 +2,12 @@ package io.github.yoderman.yoderlauncher
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.ColorFilter
@@ -21,9 +24,13 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 // The pieces every page shares: sizes, the title bar and the tile look.
 
@@ -107,12 +114,15 @@ class TitleBar(context: Context, title: Int, onTitle: () -> Unit) : FrameLayout(
     }
 }
 
-/** A menu tile's face: a dark gradient in the theme's colour, a glow and halftone dots rising from the bottom, a fine border. */
+/** A menu tile's face: a dark gradient in the theme's colour, a glow and a soft checkerboard rising from the bottom, a fine border. */
 class CardDrawable(private val u: Float) : Drawable() {
     private val theme = palette
     private val fill = Paint()
     private val glow = Paint()
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.dot }
+    private val checkHeight = (u * 2 / 3).roundToInt().coerceAtLeast(1)
+    private val check = Paint().apply {
+        shader = BitmapShader(checks((u * 7 / 6).roundToInt().coerceAtLeast(1)), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
     private val border = Paint().apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f
@@ -122,6 +132,8 @@ class CardDrawable(private val u: Float) : Drawable() {
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
+        // The checks start at the bottom edge.
+        check.shader.setLocalMatrix(Matrix().apply { setTranslate(0f, h) })
         if (!Theme.gradient) {
             fill.color = theme.cardMiddle
             return
@@ -141,19 +153,36 @@ class CardDrawable(private val u: Float) : Drawable() {
         val h = bounds.height().toFloat()
         canvas.drawRect(0f, 0f, w, h, fill)
         if (Theme.gradient) canvas.drawRect(0f, 0f, w, h, glow)
-        val step = u * 1.5f
-        val band = h * 0.38f
-        var y = h - step / 2
-        while (Theme.texture && y > h - band) {
-            dot.alpha = (115 * (y - (h - band)) / band).roundToInt()
-            var x = step / 2
-            while (x < w) {
-                canvas.drawCircle(x, y, u * 0.15f, dot)
-                x += step
+        if (Theme.texture) {
+            // Fades in downwards, a row of checks at a time. It stops growing on tall cards, as Toyota's does.
+            val band = min(h * 0.38f, u * 13)
+            var y = h
+            while (y > h - band) {
+                check.alpha = (255 * (y - checkHeight / 2f - (h - band)) / band).roundToInt().coerceIn(0, 255)
+                canvas.drawRect(0f, y - checkHeight, w, y, check)
+                y -= checkHeight
             }
-            y -= step
         }
         canvas.drawRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, border)
+    }
+
+    /** Two checks by two, light and dark in turn, each soft towards its edges. */
+    private fun checks(checkWidth: Int): Bitmap {
+        val width = checkWidth * 2
+        val height = checkHeight * 2
+        // By day the cards are nearly white: only the theme's colour, and faintly.
+        val light = if (theme.day) 0.18f else 0.24f
+        val dark = if (theme.day) 0f else 0.28f
+        val pixels = IntArray(width * height) { i ->
+            val x = i % width + 0.5
+            val fromBottom = height - i / width - 0.5
+            val wave = sin(PI * x / checkWidth) * sin(PI * fromBottom / checkHeight)
+            val strength = sqrt(abs(wave)).toFloat()
+            val color = if (wave > 0) theme.dot else Color.BLACK
+            val alpha = (255 * strength * if (wave > 0) light else dark).roundToInt()
+            color and 0xFFFFFF or (alpha shl 24)
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
 
     override fun setAlpha(alpha: Int) {}

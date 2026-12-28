@@ -81,25 +81,28 @@ class NowPlayingView(context: Context, private val u: Float) : View(context) {
 
         val left = u * 6f
         val length = w - left * 2
-        val y = u * 57f
-        val progress = dragged ?: track.progress()
-        paint.color = theme.veil(100)
-        canvas.drawRect(left, y - u * 0.25f, left + length, y + u * 0.25f, paint)
-        paint.color = theme.icon
-        canvas.drawRect(left, y - u * 0.25f, left + length * progress, y + u * 0.25f, paint)
-        canvas.drawCircle(left + length * progress, y, u * 1.6f, paint)
-        paint.color = theme.accent
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = u * 0.7f
-        canvas.drawCircle(left + length * progress, y, u * 1.25f, paint)
-        paint.style = Paint.Style.FILL
-        if (track.duration > 0) {
-            if (track.canSeek) line.set(left, y - u * 5f, left + length, y + u * 5f)
-            val at = if (dragged != null) (progress * track.duration).toLong() else track.position()
-            write(canvas, time(at), left, u * 60f, length / 3, 4f)
-            val rest = "-" + time(track.duration - at)
-            text.textSize = u * 4f
-            write(canvas, rest, left + length - text.measureText(rest), u * 60f, length / 3, 4f)
+        // A radio station has no position to show.
+        if (!track.radio) {
+            val y = u * 57f
+            val progress = dragged ?: track.progress()
+            paint.color = theme.veil(100)
+            canvas.drawRect(left, y - u * 0.25f, left + length, y + u * 0.25f, paint)
+            paint.color = theme.icon
+            canvas.drawRect(left, y - u * 0.25f, left + length * progress, y + u * 0.25f, paint)
+            canvas.drawCircle(left + length * progress, y, u * 1.6f, paint)
+            paint.color = theme.accent
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = u * 0.7f
+            canvas.drawCircle(left + length * progress, y, u * 1.25f, paint)
+            paint.style = Paint.Style.FILL
+            if (track.duration > 0) {
+                if (track.canSeek) line.set(left, y - u * 5f, left + length, y + u * 5f)
+                val at = if (dragged != null) (progress * track.duration).toLong() else track.position()
+                write(canvas, time(at), left, u * 60f, length / 3, 4f)
+                val rest = "-" + time(track.duration - at)
+                text.textSize = u * 4f
+                write(canvas, rest, left + length - text.measureText(rest), u * 60f, length / 3, 4f)
+            }
         }
 
         val each = length / 5
