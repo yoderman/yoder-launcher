@@ -90,6 +90,19 @@ class MenuView(
 ) : FrameLayout(context) {
     private val metrics = ScreenMetrics(context)
 
+    private val bar = TitleBar(context, title, onTitle)
+    private val sliding = mutableListOf<android.view.View>()
+
+    /**
+     * How much of the menu is there, from 0 to 1, while it slides in from the right: the tiles move, and the
+     * dimming and the title fade where they are.
+     */
+    fun reveal(part: Float) {
+        background.alpha = (part * 255).roundToInt()
+        bar.alpha = part
+        sliding.forEach { it.translationX = (1f - part) * metrics.width }
+    }
+
     /** The small print, for whoever takes it away again. */
     val footerText = AppText(context)
 
@@ -99,14 +112,16 @@ class MenuView(
         val u = metrics.u
         val mu = metrics.menuUnit
 
-        addView(TitleBar(context, title, onTitle), LayoutParams(MATCH_PARENT, metrics.barHeight))
+        addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
 
-        addView(menuGrid(context, metrics, items), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+        val grid = menuGrid(context, metrics, items)
+        addView(grid, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = metrics.barHeight + (mu * 5).roundToInt()
         })
 
         val blockWidth = (mu * 144).roundToInt()
         val foot = FrameLayout(context)
+        sliding += listOf(grid, foot)
         foot.addView(footerText.apply {
             setText(footer)
             textSize = 10f
