@@ -44,7 +44,7 @@ class InfoView(
     private var shown = false
 
     // The parts that change while a page is up.
-    private var weatherBody: FrameLayout? = null
+    private var weatherSplit: SplitView? = null
     private var gauges: GaugePage? = null
 
     private val tick = object : Runnable {
@@ -94,7 +94,7 @@ class InfoView(
 
     private fun go(next: Page) {
         page = next
-        weatherBody = null
+        weatherSplit = null
         gauges = null
         body.removeAllViews()
         bar.setTitle(
@@ -113,44 +113,29 @@ class InfoView(
                 it.show()
             }
         }
+        body.requestApplyInsets() // What was just added has to be told where the camera cutout is.
         VehicleLink.watching = shown && next == Page.GAUGES
         if (shown && next == Page.WEATHER) showWeather()
     }
 
     private fun edge(onBack: () -> Unit) = EdgeColumn(context, onBack)
 
-    private fun tiles() = LinearLayout(context).apply {
-        val row = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(tile(R.string.info_weather, R.drawable.ic_wx_partly) { go(Page.WEATHER) })
-            addView(tile(R.string.info_gauges, R.drawable.ic_gauge) { go(Page.GAUGES) }, LayoutParams(px(33f), px(33f)).apply {
-                leftMargin = px(4f)
-            })
-        }
+    // The Menu's own tiles, in the Menu's places.
+    private fun tiles() = FrameLayout(context).apply {
+        val items = listOf(
+            MenuItem(R.string.info_weather, R.drawable.ic_wx_partly) { go(Page.WEATHER) },
+            MenuItem(R.string.info_gauges, R.drawable.ic_gauge) { go(Page.GAUGES) },
+        )
+        addView(menuGrid(context, metrics, items), FrameLayout.LayoutParams(
+            WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ).apply { topMargin = (metrics.menuUnit * 5).roundToInt() })
         val column = edge(leave)
-        // As wide on the left as the back button's column on the right, so the tiles sit in the middle.
-        addView(row, LayoutParams(0, WRAP_CONTENT, 1f).apply {
-            leftMargin = column.baseWidth
-            topMargin = px(5f)
-        })
-        addView(column, LayoutParams(column.baseWidth, MATCH_PARENT))
-    }
-
-    private fun tile(label: Int, icon: Int, open: () -> Unit) = LinearLayout(context).apply {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        background = CardDrawable(u)
-        setPadding(0, px(3f), 0, px(3f))
-        addView(picture(icon), LayoutParams(px(14f), 0, 1f))
-        addView(words(context.getString(label), 5f))
-        isClickable = true
-        setOnClickListener { open() }
-        layoutParams = LayoutParams(px(33f), px(33f))
+        addView(column, FrameLayout.LayoutParams(column.baseWidth, MATCH_PARENT, Gravity.END))
     }
 
     // The weather.
 
-    private fun weather() = LinearLayout(context).apply {
+    private fun weather(): SplitView {
         val categories = listOf(
             Category(R.string.weather_current, 0),
             Category(R.string.weather_3_day, 0),
@@ -159,24 +144,19 @@ class InfoView(
             Category(R.string.weather_national, 0, inert = true),
             Category(R.string.weather_map, 0, inert = true),
         )
-        val content = FrameLayout(context)
-        val list = CategoryList(context, categories) {
+        val split = SplitView(context, categories, onSelect = {
             tab = it
-            if (weatherBody != null) showWeather()
-        }
-        list.select(tab)
-        weatherBody = content
-        addView(list, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
-        addView(content, LayoutParams(0, MATCH_PARENT, 1f))
-        val column = edge { go(Page.TILES) }
-        addView(column, LayoutParams(column.baseWidth, MATCH_PARENT))
+            if (weatherSplit != null) showWeather()
+        }, onBack = { go(Page.TILES) })
+        split.select(tab)
+        weatherSplit = split
+        return split
     }
 
     private fun showWeather() {
-        val content = weatherBody ?: return
+        val split = weatherSplit ?: return
         val here = position()
         if (shown && here != null) Weather.refresh(context, here.first, here.second)
-        content.removeAllViews()
         val report = Weather.report
         if (report == null) {
             val message = when {
@@ -184,10 +164,10 @@ class InfoView(
                 Weather.failed -> R.string.weather_failed
                 else -> R.string.weather_loading
             }
-            content.addView(words(context.getString(message), 4.6f).apply {
+            split.show(words(context.getString(message), 4.6f).apply {
                 gravity = Gravity.CENTER
                 setPadding(px(3f), 0, px(3f), 0)
-            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }, canGoBack = true)
             return
         }
         val column = LinearLayout(context).apply {
@@ -226,7 +206,7 @@ class InfoView(
         foot.addView(words(age, 3.5f).apply { setTextColor(palette.hint) },
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.BOTTOM))
         column.addView(foot, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        content.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        split.show(column, canGoBack = true)
     }
 
     private fun current(report: Weather.Report) = LinearLayout(context).apply {
@@ -355,12 +335,16 @@ class InfoView(
                     })
                 }
                 addView(small, LayoutParams(MATCH_PARENT, 0, 21f).apply { topMargin = px(2f) })
+                addView(mpg, LayoutParams(MATCH_PARENT, px(17f)).apply { setMargins(0, px(2f), 0, px(2f)) })
             }
             top.addView(tiles, LayoutParams(0, MATCH_PARENT, 1f))
             val column = edge { go(Page.TILES) }
             top.addView(column, LayoutParams(column.baseWidth, MATCH_PARENT))
             addView(top, LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(mpg, LayoutParams(MATCH_PARENT, px(17f)).apply { setMargins(px(4f), px(2f), px(4f), px(2f)) })
+            setOnApplyWindowInsetsListener { view, insets ->
+                view.setPadding(insets.displayCutout?.safeInsetLeft ?: 0, 0, 0, 0)
+                insets
+            }
         }
 
         init {

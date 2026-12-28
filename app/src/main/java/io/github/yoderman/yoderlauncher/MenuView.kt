@@ -19,6 +19,62 @@ import kotlin.math.roundToInt
 /** One tile. To change the menu, edit the list of these; a tile without an [open] action does nothing. */
 class MenuItem(val label: Int, val icon: Int, val open: (() -> Unit)? = null)
 
+private const val COLUMNS = 4
+private const val ROWS = 2
+
+/** The tiles, four across and two down, as on every page of tiles. */
+fun menuGrid(context: Context, metrics: ScreenMetrics, items: List<MenuItem>): GridLayout {
+    require(items.size <= COLUMNS * ROWS) { "A menu holds at most ${COLUMNS * ROWS} items" }
+    val mu = metrics.menuUnit
+    return GridLayout(context).apply {
+        columnCount = COLUMNS
+        rowCount = ROWS
+        for (index in 0 until COLUMNS * ROWS) {
+            // Empty places still take their space, so tiles never move when the list changes.
+            val tile = items.getOrNull(index)?.let { menuTile(context, metrics, it) } ?: android.view.View(context)
+            addView(tile, GridLayout.LayoutParams().apply {
+                width = (mu * 33).roundToInt()
+                height = width
+                leftMargin = if (index % COLUMNS == 0) 0 else (mu * 4).roundToInt()
+                topMargin = if (index < COLUMNS) 0 else (mu * 4).roundToInt()
+            })
+        }
+    }
+}
+
+private fun menuTile(context: Context, metrics: ScreenMetrics, item: MenuItem) = LinearLayout(context).apply {
+    val mu = metrics.menuUnit
+    orientation = LinearLayout.VERTICAL
+    gravity = Gravity.CENTER_HORIZONTAL
+    background = CardDrawable(metrics.u)
+    foreground = pressed(palette.veil(36), 0f)
+    setPadding(0, (mu * 2.4f).roundToInt(), 0, (mu * 2.6f).roundToInt())
+    addView(ImageView(context).apply {
+        setImageResource(item.icon)
+        setColorFilter(palette.icon)
+    }, LinearLayout.LayoutParams(
+        (mu * 12.5f).roundToInt(), 0, 1f,
+    ))
+    addView(AppText(context).apply {
+        setText(item.label)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
+        setTextColor(palette.ink)
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL // The label is as wide as the tile.
+    })
+    isClickable = true
+    setOnClickListener { item.open?.invoke() }
+}
+
+private fun pressed(color: Int, radius: Float) = StateListDrawable().apply {
+    val shade = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius
+    }
+    addState(intArrayOf(android.R.attr.state_pressed), shade)
+    addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+}
+
 /**
  * A page of tiles, always four across and two down, under a title bar and over whatever is behind it,
  * dimmed. [footer] is the small print in the bottom left corner.
@@ -38,7 +94,6 @@ class MenuView(
     val footerText = AppText(context)
 
     init {
-        require(items.size <= COLUMNS * ROWS) { "A menu holds at most ${COLUMNS * ROWS} items" }
         setBackgroundColor(palette.scrim)
         isClickable = true // Touches must not fall through to the map.
         val u = metrics.u
@@ -46,21 +101,7 @@ class MenuView(
 
         addView(TitleBar(context, title, onTitle), LayoutParams(MATCH_PARENT, metrics.barHeight))
 
-        val grid = GridLayout(context).apply {
-            columnCount = COLUMNS
-            rowCount = ROWS
-        }
-        for (index in 0 until COLUMNS * ROWS) {
-            // Empty places still take their space, so tiles never move when the list changes.
-            val tile = items.getOrNull(index)?.let(::tile) ?: android.view.View(context)
-            grid.addView(tile, GridLayout.LayoutParams().apply {
-                width = (mu * 33).roundToInt()
-                height = width
-                leftMargin = if (index % COLUMNS == 0) 0 else (mu * 4).roundToInt()
-                topMargin = if (index < COLUMNS) 0 else (mu * 4).roundToInt()
-            })
-        }
-        addView(grid, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+        addView(menuGrid(context, metrics, items), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = metrics.barHeight + (mu * 5).roundToInt()
         })
 
@@ -75,30 +116,6 @@ class MenuView(
         addView(foot, LayoutParams(blockWidth, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = u.roundToInt()
         })
-    }
-
-    private fun tile(item: MenuItem) = LinearLayout(context).apply {
-        val mu = metrics.menuUnit
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        background = CardDrawable(metrics.u)
-        foreground = pressed(palette.veil(36), 0f)
-        setPadding(0, (mu * 2.4f).roundToInt(), 0, (mu * 2.6f).roundToInt())
-        addView(ImageView(context).apply {
-            setImageResource(item.icon)
-            setColorFilter(palette.icon)
-        }, LinearLayout.LayoutParams(
-            (mu * 12.5f).roundToInt(), 0, 1f,
-        ))
-        addView(AppText(context).apply {
-            setText(item.label)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, mu * 5)
-            setTextColor(palette.ink)
-            includeFontPadding = false
-            gravity = Gravity.CENTER_HORIZONTAL // The label is as wide as the tile.
-        })
-        isClickable = true
-        setOnClickListener { item.open?.invoke() }
     }
 
     private fun displayButton() = AppText(context).apply {
@@ -122,19 +139,5 @@ class MenuView(
         foreground = pressed(Color.argb(90, 200, 208, 232), mu * 10)
         isClickable = true
         setOnClickListener { onDisplay() }
-    }
-
-    private fun pressed(color: Int, radius: Float) = StateListDrawable().apply {
-        val shade = GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius
-        }
-        addState(intArrayOf(android.R.attr.state_pressed), shade)
-        addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
-    }
-
-    private companion object {
-        const val COLUMNS = 4
-        const val ROWS = 2
     }
 }
