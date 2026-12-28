@@ -1,1 +1,1 @@
-Setup > Bluetooth works: Registered Device, Add New Device, Remove Device and Detailed Settings, plus a Vehicle Adapter page for the ELM327, kept apart from the phones. Calling isn't built yet.
+Menu > Info is new: weather for where you are (Current, 3 Day and 6/12 Hour) and a Gauges page read from the vehicle adapter, with two transmission temperatures (tap one to try another code) and an instant MPG estimate. Weather Map and the location lists don't work yet.

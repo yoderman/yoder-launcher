@@ -2093,6 +2093,14 @@ SOFTWARE.
 
 
 --------
+Weather
+--------
+
+Weather data by Open-Meteo.com, under CC BY 4.0.
+https://open-meteo.com/
+https://creativecommons.org/licenses/by/4.0/
+
+--------
 Radio stations
 --------
 

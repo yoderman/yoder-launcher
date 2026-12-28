@@ -54,7 +54,7 @@ object General {
 
     fun setUnits(context: Context, index: Int) = put(context, UNITS, index)
 
-    fun temperature(context: Context) = preferences(context).getInt(TEMPERATURE, 0)
+    fun temperature(context: Context) = preferences(context).getInt(TEMPERATURE, 1) // Fahrenheit.
 
     fun setTemperature(context: Context, index: Int) = put(context, TEMPERATURE, index)
 

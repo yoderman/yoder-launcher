@@ -59,6 +59,13 @@ object DayNight {
         preferences.edit().putFloat(LATITUDE, latitude).putFloat(LONGITUDE, longitude).apply()
     }
 
+    /** Where [remember] last put the car, as latitude and longitude. */
+    fun lastPosition(context: Context): Pair<Double, Double>? {
+        val preferences = preferences(context)
+        if (!preferences.contains(LATITUDE)) return null
+        return preferences.getFloat(LATITUDE, 0f).toDouble() to preferences.getFloat(LONGITUDE, 0f).toDouble()
+    }
+
     /** The sun's height above the horizon in degrees, to within a fraction of a degree. */
     private fun sunElevation(latitude: Double, longitude: Double, millis: Long): Double {
         val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
