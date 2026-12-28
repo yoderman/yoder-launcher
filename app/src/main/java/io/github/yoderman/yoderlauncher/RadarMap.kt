@@ -85,6 +85,15 @@ class RadarMap(
             setPadding(px(0.8f), px(0.4f), px(0.8f), px(0.4f))
         }
         addView(credit, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+        // As on the main map: shown for a few seconds once a launch, and in Licenses after that.
+        if (creditGone) {
+            credit.visibility = GONE
+        } else {
+            postDelayed({
+                creditGone = true
+                credit.animate().alpha(0f).setDuration(FADE_MILLIS).withEndAction { credit.visibility = GONE }
+            }, CREDIT_MILLIS)
+        }
 
         loadStyle { json, detailed ->
             if (closed) return@loadStyle
@@ -167,6 +176,9 @@ class RadarMap(
         const val CAR = "car"
         const val ZOOM = 7.0
         const val OUTLINE_ZOOM = 4.0
+        private var creditGone = false // Lasts as long as the process.
+        private const val CREDIT_MILLIS = 5000L
+        private const val FADE_MILLIS = 600L
         const val STALE_MILLIS = 5 * 60_000L
     }
 }

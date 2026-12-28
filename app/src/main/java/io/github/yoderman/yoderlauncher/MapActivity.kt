@@ -585,8 +585,7 @@ class MapActivity : Activity() {
                 showPosition(map, it)
                 Log.i(TAG, "Style loaded")
                 fadeCredit()
-                status.visibility = View.GONE // Comes back with the frame rate once the map moves.
-                map.setOnFpsChangedListener(FrameRate()::onFrame)
+                status.visibility = View.GONE
                 this.map?.let { restyleMap() } // The look may have changed while the map was starting.
             }
         }
@@ -842,9 +841,10 @@ class MapActivity : Activity() {
         val compass = resources.getStringArray(R.array.compass)
         val direction = compass[(facing / 45f).roundToInt().mod(compass.size)]
         when {
-            moved -> rail.show(null, R.drawable.ic_recenter, "")
-            mode == ViewMode.NORTH_2D -> rail.show(null, R.drawable.ic_north, direction)
-            else -> rail.show(if (mode == ViewMode.FOLLOW_3D) "3D" else "2D", 0, direction)
+            moved -> rail.show(RailSymbol.Look.RECENTER, "")
+            mode == ViewMode.NORTH_2D -> rail.show(RailSymbol.Look.NORTH, direction)
+            mode == ViewMode.FOLLOW_3D -> rail.show(RailSymbol.Look.TILTED, direction)
+            else -> rail.show(RailSymbol.Look.FOLLOW, direction)
         }
     }
 
@@ -1087,32 +1087,6 @@ class MapActivity : Activity() {
         setPadding(pad, pad / 2, pad, pad / 2)
     }
 
-    /**
-     * Averages the frame rate over recent frames. The map only draws when something changes, so a
-     * long gap means it was standing still and starts a new measurement.
-     */
-    private inner class FrameRate {
-        private val recent = ArrayDeque<Double>()
-
-        fun onFrame(fps: Double) {
-            if (fps < IDLE_FPS) {
-                recent.clear()
-                return
-            }
-            recent.addLast(fps)
-            if (recent.size < WINDOW) return
-            // Average the frame times, not the rates, so slow frames count for the time they took.
-            val average = (recent.size / recent.sumOf { 1 / it }).roundToInt()
-            val lowest = recent.min().roundToInt()
-            recent.clear()
-            Log.i(TAG, "$average fps, lowest $lowest")
-            runOnUiThread {
-                status.text = getString(R.string.fps, average, lowest)
-                status.visibility = View.VISIBLE
-            }
-        }
-    }
-
     override fun onStart() {
         super.onStart()
         mapView.onStart()
@@ -1218,7 +1192,5 @@ class MapActivity : Activity() {
         const val LOCATION_REQUEST = 1
         const val UPDATE_MILLIS = 1000L
         const val GPS_STALE_NANOS = 10_000_000_000L
-        const val WINDOW = 20
-        const val IDLE_FPS = 2.0
     }
 }

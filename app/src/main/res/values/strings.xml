@@ -3,7 +3,6 @@
     <string name="app_name" translatable="false">Yoder Launcher</string>
     <string name="map_credit" translatable="false">© OpenMapTiles © OpenStreetMap contributors</string>
     <string name="preparing">Preparing map…</string>
-    <string name="fps">%1$d fps, lowest %2$d</string>
     <string name="load_failed">Map failed to load: %1$s</string>
     <string name="gps_waiting">Waiting for GPS…</string>
     <string name="gps_rough">Rough position, waiting for GPS…</string>
