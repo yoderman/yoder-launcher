@@ -40,6 +40,7 @@ object NowPlaying {
         val canSkipOn: Boolean,
         val canSeek: Boolean,
         val canSeekStations: Boolean, // The radio can search for the next station.
+        val radio: Boolean, // A station rather than a track: it has no length or position.
         val duration: Long, // In milliseconds; 0 where the player doesn't say.
         private val state: PlaybackState,
     ) {
@@ -208,34 +209,48 @@ object NowPlaying {
         val name = if (isProjection(session)) context?.let { General.localized(it).getString(R.string.source_android_auto) } ?: label else label
         // A player that lists no actions at all is taken to have them all.
         fun can(action: Long) = state.actions == 0L || state.actions and action != 0L
-        var title = words(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-        // The radio's station goes by the name chosen for it here, not the one Radio+ has.
+        val title = words(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+        val artist = words(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
+            MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
         val station = if (Radio.isPlayer(session.controller.packageName)) {
             Radio.fromId(metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID))
         } else {
             null
         }
         val here = context
+        // For a station: the band and frequency at the top, then its call letters and name, then
+        // whatever song it sends. Radio+'s own name appears nowhere.
+        var source = name
+        var who = artist
+        var song = title
+        var picture: Bitmap? = null
         if (station != null && here != null) {
+            val band = here.getString(if (station.am) R.string.source_am else R.string.source_fm)
+            source = "$band ${station.frequency}"
             val own = title.takeUnless { station.frequency in it }.orEmpty()
+            val letters = StationNames.callLetters(here, station.khz).orEmpty()
             val chosen = StationNames.name(here, station.am, station.khz, own)
-            if (chosen.isNotEmpty()) title = chosen
+            who = listOf(letters, chosen).filter { it.isNotEmpty() }.distinct().joinToString("  ")
+            song = artist.takeUnless { it == "Radio+" }.orEmpty()
+            picture = StationArt.find(here, station.am, station.khz)
         }
         return Track(
             packageName = session.controller.packageName,
-            app = name,
-            icon = icon,
-            artist = words(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
-                MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
-            title = title,
-            album = words(MediaMetadata.METADATA_KEY_ALBUM),
-            art = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            app = source,
+            icon = if (station == null) icon else null,
+            artist = who,
+            title = song,
+            album = if (station == null) words(MediaMetadata.METADATA_KEY_ALBUM) else "",
+            // A station picture from the folder comes before what Radio+ sends.
+            art = picture
+                ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON),
             playing = isPlaying(state),
             canSkipBack = can(PlaybackState.ACTION_SKIP_TO_PREVIOUS),
             canSkipOn = can(PlaybackState.ACTION_SKIP_TO_NEXT),
-            canSeek = can(PlaybackState.ACTION_SEEK_TO),
+            canSeek = station == null && can(PlaybackState.ACTION_SEEK_TO),
+            radio = station != null,
             canSeekStations = state.customActions.any { it.action == "fi.radioplus.app.action.SEEK_UP" },
             duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
             state = state,

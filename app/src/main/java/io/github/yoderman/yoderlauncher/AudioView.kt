@@ -1,6 +1,7 @@
 package io.github.yoderman.yoderlauncher
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -277,6 +278,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         val name = label("", 6f)
         val words = label("", 4.6f)
         val tiles = List(PRESETS_PER_PAGE) { presetTile() }
+        val antenna = ImageView(context).apply { setBackgroundColor(palette.accent(70)) }
         lateinit var previous: ImageView
         lateinit var next: ImageView
 
@@ -285,6 +287,16 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             val band = context.getString(if (am) R.string.source_am else R.string.source_fm)
             frequency.text = if (tuned == null) band else "$band   ${tuned.frequency}"
             name.text = tuned?.let(Radio::nameOf).orEmpty()
+            val picture = tuned?.let { StationArt.find(context, it.am, it.khz) }
+            if (picture != null) {
+                antenna.setImageBitmap(picture)
+                antenna.clearColorFilter()
+                antenna.setPadding(0, 0, 0, 0)
+            } else {
+                antenna.setImageResource(R.drawable.ic_radio)
+                antenna.setColorFilter(palette.icon)
+                antenna.setPadding(px(4f), px(4f), px(4f), px(4f))
+            }
             words.text = when (Radio.state) {
                 Radio.State.MISSING -> context.getString(R.string.radio_missing)
                 Radio.State.FAILED -> context.getString(R.string.radio_failed)
@@ -333,12 +345,6 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             addView(words, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(3f) })
         }
         top.addView(lines, LayoutParams(0, WRAP_CONTENT, 1f))
-        val antenna = ImageView(context).apply {
-            setImageResource(R.drawable.ic_radio)
-            setColorFilter(palette.icon)
-            setBackgroundColor(palette.accent(70))
-            setPadding(px(4f), px(4f), px(4f), px(4f))
-        }
         top.addView(antenna, LayoutParams(px(23f), px(23f)))
         column.addView(top, LayoutParams(MATCH_PARENT, 0, 1f))
         val arrows = LinearLayout(context)
@@ -579,6 +585,9 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                 }
                 renamed()
             }
+            .setNeutralButton(R.string.radio_picture) { _, _ ->
+                (context as? Activity)?.let { StationArt.choose(it, station.am, station.khz) }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -606,7 +615,8 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         field.requestFocus()
     }
 
-    private fun renamed() {
+    /** Draws the station's name and picture again, after either was changed. */
+    fun renamed() {
         Radio.renamed()
         NowPlaying.refresh()
     }

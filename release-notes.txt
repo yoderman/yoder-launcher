@@ -1,2 +1,2 @@
-Speed limit sign: lighter, in Yoder Sans, closer to Toyota's. It shows on the full map and Home's map.
-Navigation settings: Speed Limit Display turns the sign on or off.
+Opens on Home. The radio card shows band and frequency, call letters and name, and song. Station pictures from the Yoder/Stations folder, or Choose picture in the Station List.
+Cards and menu tiles have a checkerboard texture, closer to Toyota's.

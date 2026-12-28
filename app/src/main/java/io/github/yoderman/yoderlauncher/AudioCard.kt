@@ -116,7 +116,7 @@ class AudioCard(
             cover(canvas, track, (w - art) / 2, above, art)
         }
 
-        position(canvas, edge, h - u * if (tall) 14f else 13f, w - edge * 2, track.progress())
+        if (!track.radio) position(canvas, edge, h - u * if (tall) 14f else 13f, w - edge * 2, track.progress())
         transport(canvas, edge, h - u * 11f, w - edge * 2, track)
         if (track.playing) postInvalidateDelayed(TICK_MILLIS)
     }

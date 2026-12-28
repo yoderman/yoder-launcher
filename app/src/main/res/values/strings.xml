@@ -55,6 +55,10 @@
     <string name="radio_name_own">Station\'s own name: %1$s</string>
     <string name="radio_name_custom">Custom name</string>
     <string name="radio_name_none">none</string>
+    <string name="radio_picture">Choose picture</string>
+    <string name="radio_picture_allow">Allow storage, then choose the picture again.</string>
+    <string name="radio_picture_no_picker">No file picker here. Copy the picture to Yoder/Stations as %1$s.</string>
+    <string name="radio_picture_failed">Couldn\'t save that picture.</string>
     <string name="menu_display">Display</string>
     <string name="widget_audio_idle">Audio Off</string>
     <string name="audio_no_access">Notification access is off.</string>

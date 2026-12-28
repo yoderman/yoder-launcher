@@ -252,4 +252,8 @@
     <string name="navi_dynamic_route">Itinéraire dynamique</string>
     <string name="navi_weather">Alertes météo</string>
     <string name="navi_defaults">Rétablir les réglages par défaut</string>
+    <string name="radio_picture">Choisir une image</string>
+    <string name="radio_picture_allow">Autorisez le stockage, puis choisissez l’image à nouveau.</string>
+    <string name="radio_picture_no_picker">Aucun sélecteur de fichiers ici. Copiez l’image dans Yoder/Stations sous le nom %1$s.</string>
+    <string name="radio_picture_failed">Impossible d’enregistrer cette image.</string>
 </resources>

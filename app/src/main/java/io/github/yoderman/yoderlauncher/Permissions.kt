@@ -50,7 +50,11 @@ val grants = listOf(
         { it.packageManager.canRequestPackageInstalls() },
         { ownScreen(it, Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES) },
     ),
-    runtimeGrant(R.string.permission_usb, Manifest.permission.READ_EXTERNAL_STORAGE),
+    runtimeGrant(
+        R.string.permission_usb,
+        Manifest.permission.READ_EXTERNAL_STORAGE,
+        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+    ),
     Grant(
         R.string.permission_settings,
         { Settings.System.canWrite(it) },
