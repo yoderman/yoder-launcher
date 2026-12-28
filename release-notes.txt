@@ -1,1 +1,1 @@
-Home now has a live blur of the map behind the cards and behind the map buttons. Setup > General > Map Blur switches it off and shows how long it takes. The clock preview on Setup > General > Clock now sits lower, over the list, on a dark see-through card.
+The map buttons are redrawn: a picture for each view (north up, following, 3D), bolder + and -, and a slightly wider strip. The frame rate number is gone from the map. The radar map's credit now fades after a few seconds; it is listed in Licenses.

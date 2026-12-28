@@ -3,14 +3,12 @@ package io.github.yoderman.yoderlauncher
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import kotlin.math.roundToInt
 
@@ -21,42 +19,35 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor") // Only ever built in code.
 class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : LinearLayout(context) {
     private val u = ScreenMetrics(context).u
-    private val label = AppText(context)
-    private val symbol = ImageView(context)
+    private val symbol = RailSymbol(context, RailSymbol.Look.NORTH)
     private val compass = AppText(context)
-    private val zoomIcons = mutableListOf<ImageView>()
-    private val circles = mutableListOf<GradientDrawable>()
+    private val zoomSymbols = mutableListOf<RailSymbol>()
     private val rules = mutableListOf<View>()
 
-    val stripWidth = (u * 12).roundToInt()
+    val stripWidth = (u * 14).roundToInt()
+    private val buttonSize = (u * 8).roundToInt()
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         isClickable = true // Touches on the strip must not move the map.
 
-        val face = circle().apply {
-            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 3.2f)
-            addView(label, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-            val size = (u * 4.4f).roundToInt()
-            addView(symbol, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-        }
-        compass.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 3.2f)
+        compass.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 4.8f)
         compass.gravity = Gravity.CENTER
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (u * 3).roundToInt(), 0, (u * 2).roundToInt())
-            addView(face)
+            setPadding(0, (u * 2.7f).roundToInt(), 0, (u * 2).roundToInt())
+            addView(symbol, LayoutParams(buttonSize, buttonSize))
             addView(compass, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             isClickable = true
             setOnClickListener { onView() }
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         rule()
         addView(View(context), LayoutParams(MATCH_PARENT, 0, 1f))
-        zoomButton(R.drawable.ic_plus) { onZoom(1.0) }
+        zoomButton(RailSymbol.Look.PLUS) { onZoom(1.0) }
         rule()
-        zoomButton(R.drawable.ic_minus) { onZoom(-1.0) }
+        zoomButton(RailSymbol.Look.MINUS) { onZoom(-1.0) }
         recolour()
     }
 
@@ -75,41 +66,24 @@ class MapRail(context: Context, onView: () -> Unit, onZoom: (Double) -> Unit) : 
             },
         )
         val ink = if (light) Color.rgb(0x30, 0x33, 0x3C) else Color.WHITE
-        label.setTextColor(ink)
         compass.setTextColor(ink)
-        symbol.setColorFilter(ink)
-        zoomIcons.forEach { it.setColorFilter(ink) }
-        circles.forEach { it.setStroke((u * 0.25f).roundToInt().coerceAtLeast(1), faded(ink, 209)) }
+        symbol.ink = ink
+        zoomSymbols.forEach { it.ink = ink }
         rules.forEach { it.setBackgroundColor(faded(ink, 97)) }
     }
 
-    /** Shows [text] or else [image] in the view button, and [direction] under it. */
-    fun show(text: String?, image: Int, direction: String) {
-        label.text = text.orEmpty()
-        symbol.visibility = if (text == null) View.VISIBLE else View.GONE
-        if (text == null) symbol.setImageResource(image)
+    /** Shows [look] in the view button, and [direction] under it. */
+    fun show(look: RailSymbol.Look, direction: String) {
+        symbol.look = look
         compass.text = direction
     }
 
-    private fun circle() = FrameLayout(context).apply {
-        val size = (u * 7).roundToInt()
-        layoutParams = LayoutParams(size, size)
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            circles.add(this)
-        }
-    }
-
     // The touch target is the whole width of the strip, not only the circle.
-    private fun zoomButton(image: Int, action: () -> Unit) {
-        val face = circle().apply {
-            val size = (u * 4).roundToInt()
-            val picture = ImageView(context).apply { setImageResource(image) }
-            zoomIcons.add(picture)
-            addView(picture, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-        }
+    private fun zoomButton(look: RailSymbol.Look, action: () -> Unit) {
+        val face = RailSymbol(context, look)
+        zoomSymbols.add(face)
         addView(FrameLayout(context).apply {
-            addView(face, FrameLayout.LayoutParams(face.layoutParams.width, face.layoutParams.height, Gravity.CENTER))
+            addView(face, FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.CENTER))
             isClickable = true
             setOnClickListener { action() }
         }, LayoutParams(MATCH_PARENT, (u * 12).roundToInt()))

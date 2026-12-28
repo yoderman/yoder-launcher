@@ -7,6 +7,13 @@ https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 
 --------
+Weather radar
+--------
+
+NEXRAD pictures from the Iowa Environmental Mesonet.
+https://mesonet.agron.iastate.edu/
+
+--------
 Terrain
 --------
 

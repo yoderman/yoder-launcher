@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="preparing">Preparando el mapa…</string>
-    <string name="fps">%1$d fps, mínimo %2$d</string>
     <string name="load_failed">No se pudo cargar el mapa: %1$s</string>
     <string name="gps_waiting">Esperando el GPS…</string>
     <string name="gps_rough">Posición aproximada, esperando el GPS…</string>
