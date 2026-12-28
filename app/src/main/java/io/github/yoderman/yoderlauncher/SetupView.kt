@@ -74,6 +74,7 @@ class SetupView(
         BLUETOOTH_DETAILED(R.string.row_detailed_settings),
         BLUETOOTH_NAME(R.string.row_system_name),
         VEHICLE(R.string.row_vehicle_adapter),
+        ZONES(R.string.row_time_zone), // The Clock page's list of time zones.
     }
 
     private val metrics = ScreenMetrics(context)
@@ -310,6 +311,7 @@ class SetupView(
             step == Step.BLUETOOTH_NAME -> open(Step.BLUETOOTH_DETAILED)
             step == Step.NAVIGATION -> open(Step.ROOT, listScroll)
             step == Step.MAP_COLOR -> open(Step.NAVIGATION, naviScroll)
+            step == Step.ZONES -> open(Step.CLOCK)
             step == Step.NETWORK || step == Step.NAME || step == Step.PASSWORD -> open(Step.NETWORKS)
             step == Step.CONNECTING -> cancel()
             else -> open(Step.SOFTWARE)
@@ -374,13 +376,14 @@ class SetupView(
                 Step.EMPTY -> column()
                 Step.ABOUT -> about()
                 Step.CLOCK -> clock()
+                Step.ZONES -> zones()
                 Step.LICENSE -> document("LICENSE")
                 Step.NOTICES -> document("notices.txt")
                 Step.CUSTOMIZE -> error("Not part of the two-pane view")
             },
             at,
             rows = next == Step.ROOT || next == Step.PERMISSIONS || next == Step.NETWORK || next == Step.THEME ||
-                next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE,
+                next == Step.CLOCK || next == Step.NAVIGATION || next == Step.VEHICLE || next == Step.ZONES,
             canGoBack = next != Step.ROOT,
             footer = if (next == Step.CLOCK) clockPreview() else null,
         )
@@ -1057,7 +1060,7 @@ class SetupView(
             if (mine is Row.Toggle && theirs is Row.Toggle) mine.on = theirs.on
         }
         listScroll = old.listScroll
-        open(if (old.step == Step.THEME || old.step == Step.CLOCK) old.step else Step.ROOT, old.split.scrolledTo)
+        open(if (old.step == Step.THEME || old.step == Step.CLOCK || old.step == Step.ZONES) old.step else Step.ROOT, old.split.scrolledTo)
     }
 
     /** Drops a find that needs files from a drive which is no longer there. */
@@ -1079,13 +1082,9 @@ class SetupView(
      */
     private fun clock() = list(
         listOfNotNull(
-            Row.Pick(
-                R.string.row_time_zone,
-                General.zones.map { it.first },
-                chosen = General.zone(context),
-            ) {
-                General.setZone(context, it)
-                retheme()
+            // Its list is long, so it has a page of its own.
+            Row.Link(R.string.row_time_zone, value = context.getString(General.zones[General.zone(context)].first)) {
+                open(Step.ZONES)
             },
             daylightRow(),
             Row.Switch(R.string.row_auto_time, Settings.Global.getInt(context.contentResolver, Settings.Global.AUTO_TIME, 0) == 1) {
@@ -1105,6 +1104,25 @@ class SetupView(
             ),
         ),
     )
+
+    private fun zones() = column().apply {
+        addView(rule())
+        General.zones.forEachIndexed { index, zone ->
+            val row = option(index == General.zone(context)).apply {
+                addView(text(zone.first, 5f))
+                setOnClickListener {
+                    General.setZone(context, index)
+                    // Not while this row is still handling its tap: the whole page is about to be replaced.
+                    post {
+                        open(Step.CLOCK)
+                        retheme()
+                    }
+                }
+            }
+            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, px(12.6f) - 1))
+            addView(rule())
+        }
+    }
 
     /** Only for a chosen time zone: on Auto, daylight saving is automatic too. */
     private fun daylightRow(): Row? {
