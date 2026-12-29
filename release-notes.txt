@@ -1,1 +1,1 @@
-Modern look: the pages now follow Toyota's current screens, with rounded panels, no black title bar, and a new radio screen.
+Modern look: tap the clock for quick controls, a Tune keypad on the radio, and GPS and Clock widgets on Home.

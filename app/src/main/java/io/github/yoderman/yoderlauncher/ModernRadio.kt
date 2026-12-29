@@ -25,6 +25,7 @@ class ModernRadioView(
     private val presets: () -> List<Radio.Station?>,
     private val save: (Int, Radio.Station?) -> Unit, // Null empties the place.
     browse: () -> Unit,
+    tune: () -> Unit,
     sound: () -> Unit,
 ) : LinearLayout(context) {
     private val u = ScreenMetrics(context).u
@@ -75,9 +76,13 @@ class ModernRadioView(
         })
         card.addView(top)
         card.addView(View(context), LayoutParams(0, 0, 1f))
-        card.addView(word(R.string.modern_browse, browse).apply {
-            background = ModernSkin.rounded(palette.pill, u * 5.5f)
-        }, LayoutParams(MATCH_PARENT, px(11f)).apply { bottomMargin = px(3f) })
+        val wide = LinearLayout(context)
+        for ((words, action) in listOf(R.string.modern_browse to browse, R.string.modern_tune to tune)) {
+            wide.addView(word(words, action).apply {
+                background = ModernSkin.rounded(palette.pill, u * 5.5f)
+            }, LayoutParams(0, MATCH_PARENT, 1f).apply { if (words != R.string.modern_browse) marginStart = px(2f) })
+        }
+        card.addView(wide, LayoutParams(MATCH_PARENT, px(11f)).apply { bottomMargin = px(3f) })
         val keys = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         val back = word(R.string.modern_seek_back) { seek(false) }
         val on = word(R.string.modern_seek_on) { seek(true) }

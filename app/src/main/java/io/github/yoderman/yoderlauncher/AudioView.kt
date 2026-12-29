@@ -133,6 +133,10 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
 
     /** Goes from the sources back to where they were opened from. */
     fun stepBack(): Boolean {
+        if (keypad != null) {
+            closeKeypad()
+            return true
+        }
         val back = returnTo ?: return false
         if (screen != Screen.SOURCE) return false
         show(back)
@@ -160,6 +164,7 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         split.visibility = if (modernRadio) GONE else VISIBLE
         modernHolder.visibility = if (modernRadio) VISIBLE else GONE
         modernHolder.removeAllViews()
+        keypad = null
         if (modernRadio) return showModernRadio()
         showCategories(next)
         when (next) {
@@ -289,11 +294,31 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
                 }.apply()
             },
             browse = { show(Screen.STATIONS) },
+            tune = ::showKeypad,
             sound = { show(Screen.SOUND) },
         )
         modernHolder.addView(view)
         update = view::fill
         view.fill()
+    }
+
+    private var keypad: View? = null
+
+    private fun showKeypad() {
+        val tuned = Radio.tuned?.takeIf { it.am == am }
+        val view = TuneKeypad(
+            context,
+            am,
+            tune = { Radio.tune(Radio.Station(tuned?.band ?: if (am) 3 else 0, it)) },
+            close = ::closeKeypad,
+        )
+        keypad = view
+        modernHolder.addView(view)
+    }
+
+    private fun closeKeypad() {
+        modernHolder.removeView(keypad ?: return)
+        keypad = null
     }
 
     // The presets.

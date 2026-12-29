@@ -396,4 +396,9 @@
     <string name="modern_scan">Balayer</string>
     <string name="modern_stop">Arrêter</string>
     <string name="modern_favorite_hint">Touchez le cœur pour ajouter la station en cours.</string>
+    <string name="modern_tune">Syntoniser</string>
+    <string name="quick_devices">Mes appareils</string>
+    <string name="quick_bt_on">Bluetooth activé</string>
+    <string name="quick_bt_off">Bluetooth désactivé</string>
+    <string name="quick_mute">Muet</string>
 </resources>
