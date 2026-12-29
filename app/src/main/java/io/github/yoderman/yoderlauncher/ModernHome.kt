@@ -289,7 +289,7 @@ class ModernHome(
         val card = cards[widget]
         val at = seen(widget)
         if (card is AudioCard && card.onButton(downX - at.left, downY - at.top)) return
-        postDelayed(hold, ViewConfiguration.getLongPressTimeout() + HOLD_EXTRA)
+        postDelayed(hold, (ViewConfiguration.getLongPressTimeout() + HOLD_EXTRA).toLong())
     }
 
     private fun lift(card: View) {
