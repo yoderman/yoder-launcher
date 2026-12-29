@@ -40,12 +40,15 @@ class StatusCluster(context: Context) : LinearLayout(context) {
     private val bluetooth = ImageView(context).apply { setImageResource(R.drawable.ic_bluetooth) }
     private val clock = TextClock(context)
     private val date = TextClock(context)
+    // Smaller in Modern's pill.
+    private val clockSize get() = if (Era.modern) 4.8f else 8.5f
+    private val dateSize get() = if (Era.modern) 3.6f else 5.5f
     private var signalLevel = 0
     private var batteryLevel = 1f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     /** How far the pill reaches past the clock and icons; the layout allows for it. */
-    val overhang = (u * 1.5f).roundToInt()
+    val overhang = (u * if (Era.modern) 3f else 1.5f).roundToInt()
 
     private val pill = GradientDrawable().apply {
         cornerRadius = u * 10
@@ -55,6 +58,15 @@ class StatusCluster(context: Context) : LinearLayout(context) {
     var overMap = true
         set(value) {
             field = value
+            if (Era.modern) {
+                // Always a pill, in the theme's own colours.
+                pill.setColor(palette.glass)
+                background = pill
+                setPadding(overhang, 0, overhang, 0)
+                minimumHeight = (u * 8).roundToInt()
+                tint(palette.ink)
+                return
+            }
             background = if (value) pill else null
             setPadding(overhang, (u * 0.6f).roundToInt(), overhang, (u * 0.6f).roundToInt())
             // White on the pill; on a title bar, whatever stands out from it.
@@ -69,7 +81,7 @@ class StatusCluster(context: Context) : LinearLayout(context) {
         clock.visibility = if (shows == 1) GONE else VISIBLE
         date.visibility = if (shows == 0) GONE else VISIBLE
         // Smaller beside the time than on its own.
-        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (shows == 2) 5.5f else 8.5f)
+        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (shows == 2) dateSize else clockSize)
         date.setPadding(0, 0, if (shows == 2) (u * 2.4f).roundToInt() else 0, 0)
     }
 
@@ -90,12 +102,12 @@ class StatusCluster(context: Context) : LinearLayout(context) {
             includeFontPadding = false
         })
         addView(clock.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 8.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * clockSize)
             typeface = resources.getFont(R.font.yoder_sans_regular) // Its digits are all one width.
             includeFontPadding = false
         })
         applyClock()
-        val size = (u * 4.4f).roundToInt()
+        val size = (u * if (Era.modern) 3.6f else 4.4f).roundToInt()
         for (icon in listOf(signal, wifi, battery, bluetooth)) {
             addView(icon, LayoutParams(size, size).apply {
                 marginStart = (u * if (icon === signal) 2.6f else 1.5f).roundToInt()

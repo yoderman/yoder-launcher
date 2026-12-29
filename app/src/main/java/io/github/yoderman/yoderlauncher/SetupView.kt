@@ -1059,7 +1059,28 @@ class SetupView(
     }
 
     /** The theme's panel, read afresh each time it is drawn. */
-    private fun themeRows() = listOf(
+    private fun themeRows(): List<Row> {
+        val era = Row.Pick(R.string.row_era, Era.entries.map { it.label }, chosen = Era.current.ordinal) { chooseEra(it) }
+        // Modern has one set of colours.
+        return if (Era.modern) listOf(era, colorRows()[1]) else listOf(era) + colorRows()
+    }
+
+    private fun chooseEra(index: Int) {
+        val chosen = Era.entries[index]
+        if (chosen == Era.current) return
+        Era.choose(context, chosen)
+        // Too much changes to redraw: the whole screen is built again, coming back to this page.
+        post { (context as Activity).recreate() }
+    }
+
+    val inTheme get() = step == Step.THEME
+
+    fun openTheme() {
+        reset()
+        if (installing.visibility != VISIBLE) open(Step.THEME)
+    }
+
+    private fun colorRows() = listOf(
         Row.Colour(R.string.row_theme_both, Theme.dayColor.takeIf { it == Theme.nightColor }, Theme.dayMode) { Theme.choose(context, it) },
         Row.Pick(
             R.string.row_day_night,

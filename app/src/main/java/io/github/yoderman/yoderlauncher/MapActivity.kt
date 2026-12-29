@@ -96,6 +96,12 @@ class MapActivity : Activity() {
     private lateinit var rail: MapRail
     private lateinit var blur: MapBlur
     private lateinit var home: View
+    // Modern's own parts, only there in that era.
+    private var modernRail: ModernRail? = null
+    private var modernPanel: ModernMapPanel? = null
+    private var modernFrame: ModernMapFrame? = null
+    private var modernPage = 0 // Of Home, kept while the screen's views are rebuilt.
+    private lateinit var wrapper: FrameLayout
     private var cutoutLeft = 0
     private var mode = ViewMode.FOLLOW_2D
     private var moved = false // The user has panned, turned or zoomed away from the chosen view.
@@ -170,8 +176,8 @@ class MapActivity : Activity() {
         gpsStatus = overlayLabel(getString(R.string.gps_waiting)).apply { textSize = 16f }
         val preferences = getPreferences(MODE_PRIVATE)
         mode = ViewMode.entries.firstOrNull { it.name == preferences.getString(PREF_MODE, null) } ?: ViewMode.FOLLOW_2D
+        Theme.load(this) // First: the era decides the sizes.
         metrics = ScreenMetrics(this)
-        Theme.load(this)
         carIcon = CarIcon(metrics.u)
         rail = MapRail(this, ::onViewButton, ::zoom)
         updateRail()
@@ -225,7 +231,7 @@ class MapActivity : Activity() {
         info = newInfo()
         homeLayout = HomeLayout.load(this)
         Weather.restore(this)
-        home = HomeView(this, homeLayout, homeActions).apply { visibility = View.GONE }
+        home = newHome()
         // As tall as the title bar, so the clock sits at the same spot with or without one.
         val statusStrip = FrameLayout(this).apply {
             padClearOfCutout(0, metrics.sidePadding - statusCluster.overhang)
@@ -241,7 +247,16 @@ class MapActivity : Activity() {
             blur = MapBlur(this@MapActivity, mapView)
             addView(blur, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+            if (Era.modern) {
+                modernFrame = ModernMapFrame(this@MapActivity, metrics.u).apply { visibility = View.GONE }
+                modernPanel = newModernPanel()
+                addView(modernFrame, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                // Modern's Home covers the whole screen: it has no title bar.
+                addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                addView(modernPanel, FrameLayout.LayoutParams(0, 0))
+            } else {
+                addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = metrics.barHeight })
+            }
             addView(rail)
             addView(homeBar, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
             addView(menu, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -254,14 +269,32 @@ class MapActivity : Activity() {
             addView(statusStrip, FrameLayout.LayoutParams(MATCH_PARENT, metrics.barHeight))
         }
         // Everything, the map included, sits in what the skin's edges leave.
-        setContentView(FrameLayout(this).apply {
+        wrapper = FrameLayout(this).apply {
             addView(root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
                 metrics.edges.let { setMargins(it.left, it.top, it.right, it.bottom) }
             })
-        })
+        }
+        if (Era.modern) addModernRail()
+        setContentView(wrapper)
+        // The sizes of Modern's map parts depend on the room there turns out to be.
+        root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (Era.modern && (r - l != oldR - oldL || b - t != oldB - oldT)) {
+                root.post {
+                    layoutMapControls()
+                    showView()
+                }
+            }
+        }
+        if (Era.modern) {
+            statusCluster.setOnClickListener {
+                displayPage.open()
+                showPage(Page.DISPLAY)
+            }
+        }
         // Changing the language builds the screen again, from Setup.
         if (savedInstanceState?.getBoolean(IN_SETUP) == true) {
             setup.reset()
+            if (savedInstanceState.getBoolean(IN_THEME)) setup.openTheme()
             showPage(Page.SETUP)
         }
 
@@ -311,6 +344,102 @@ class MapActivity : Activity() {
                 LOCATION_REQUEST,
             )
         }
+    }
+
+    private fun newHome(): View = if (Era.modern) {
+        ModernHome(
+            this, modernPage, ::modernWidget,
+            moved = ::followModernHome,
+            reordered = {
+                layoutMapControls()
+                showView()
+            },
+            tips = ::showTips,
+        )
+    } else {
+        HomeView(this, homeLayout, homeActions)
+    }.apply { visibility = View.GONE }
+
+    private fun modernWidget(widget: Widget): View = when (widget) {
+        Widget.AUDIO -> AudioCard(this, metrics.u, homeActions::openPermissions, homeActions::openPlaying)
+        Widget.WEATHER -> WeatherCard(this, metrics.u, homeActions::position, homeActions::openWeather)
+        Widget.PHONE -> PhoneCard(this, metrics.u, homeActions::openPhone, homeActions::message)
+        else -> error("Not on Modern's Home")
+    }
+
+    private fun showTips() {
+        val box = setup.messageBox(getString(R.string.modern_tip_list))
+        box.setOnClickListener { root.removeView(box) }
+        root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun newModernPanel() = ModernMapPanel(this, metrics.u, ::onViewButton) {
+        flash(getString(R.string.modern_not_yet))
+    }.apply { visibility = View.GONE }
+
+    /** The column of icons, in the room the skin leaves at the left. */
+    private fun addModernRail() {
+        val u = metrics.u
+        val rail = ModernRail(
+            this,
+            u,
+            listOf(
+                R.drawable.ic_modern_home to { showPage(Page.HOME) },
+                R.drawable.ic_modern_nav to { showPage(Page.MAP) },
+                R.drawable.ic_music to {
+                    audio.open()
+                    showPage(Page.AUDIO)
+                },
+                R.drawable.ic_phone to {
+                    phone.open()
+                    showPage(Page.PHONE)
+                },
+                R.drawable.ic_gear to { showPage(Page.MENU) },
+            ),
+        )
+        modernRail = rail
+        wrapper.setBackgroundColor(palette.bar)
+        val margin = (u * ModernLayout.MARGIN).roundToInt()
+        wrapper.addView(
+            rail,
+            FrameLayout.LayoutParams((u * 11.33f).roundToInt(), MATCH_PARENT, Gravity.START).apply {
+                setMargins(margin, margin, 0, margin)
+            },
+        )
+        // A cutout at the left moves the column and everything beside it over, once and for all of them.
+        wrapper.setOnApplyWindowInsetsListener { _, insets ->
+            val cut = insets.displayCutout?.safeInsetLeft ?: 0
+            (rail.layoutParams as FrameLayout.LayoutParams).leftMargin = margin + cut
+            (root.layoutParams as FrameLayout.LayoutParams).leftMargin = metrics.edges.left + cut
+            wrapper.requestLayout()
+            val passed = if (cut > 0 && insets.displayCutout?.safeInsetRight == 0) insets.consumeDisplayCutout() else insets
+            root.dispatchApplyWindowInsets(passed)
+            insets.consumeSystemWindowInsets()
+        }
+    }
+
+    private fun areaWidth() = if (root.width > 0) root.width else metrics.width
+
+    private fun areaHeight() = if (root.height > 0) root.height else metrics.height
+
+    private fun modernLayout() = ModernLayout(metrics.u, areaWidth(), areaHeight())
+
+    /** The window the map shows in, on Home or full screen. */
+    private fun modernMapPlace(): Rect {
+        val layout = modernLayout()
+        return if (page == Page.HOME) (home as ModernHome).mapPlace(layout) else layout.whole()
+    }
+
+    /** Keeps what lies over the map with its window, as Home's pages slide. */
+    private fun followModernHome() {
+        val view = home as? ModernHome ?: return
+        modernPage = view.page
+        val (x, y) = if (page == Page.HOME) view.mapShift() else 0f to 0f
+        for (over in listOfNotNull(modernPanel, mapControls)) {
+            over.translationX = x
+            over.translationY = y
+        }
+        if (page == Page.HOME) modernPanel?.visibility = if (view.editing) View.GONE else View.VISIBLE
     }
 
     /** The menu's tiles, in order. Those without an action don't do anything yet. */
@@ -462,7 +591,14 @@ class MapActivity : Activity() {
         displayPage = newDisplay()
         replace(oldDisplay, displayPage)
         displayPage.takeOver(oldDisplay)
-        home = HomeView(this, homeLayout, homeActions).apply { visibility = View.GONE }.also { replace(home, it) }
+        home = newHome().also { replace(home, it) }
+        if (Era.modern) {
+            modernPanel = newModernPanel().also { replace(modernPanel!!, it) }
+            modernFrame?.invalidate()
+            wrapper.removeView(modernRail)
+            addModernRail()
+            wrapper.requestApplyInsets()
+        }
         rail.recolour()
         restyleMap()
         statusCluster.applyClock()
@@ -483,6 +619,7 @@ class MapActivity : Activity() {
 
     /** Builds Home again if Setup has changed it. */
     private fun refreshHome() {
+        if (Era.modern) return // Its order is its own, changed only on it.
         val chosen = HomeLayout.load(this)
         if (chosen == homeLayout) return
         homeLayout = chosen
@@ -536,7 +673,7 @@ class MapActivity : Activity() {
         slide?.end()
         val from = page
         // Nothing moves before the screen is first laid out.
-        val animate = General.animation(this) && root.isLaidOut
+        val animate = General.animation(this) && root.isLaidOut && !Era.modern
         val menuSlides = animate && ((from == Page.HOME && next == Page.MENU) || (from == Page.MENU && next == Page.HOME))
         val mapOpens = animate && from == Page.HOME && next == Page.MAP
         val mapCloses = animate && from == Page.MAP && next == Page.HOME
@@ -547,7 +684,7 @@ class MapActivity : Activity() {
         if (next != Page.SETUP && next != Page.APPS && next != Page.AUDIO && next != Page.PHONE) mapView.post(::followDayNight)
         displayPage.visibility = if (next == Page.DISPLAY) View.VISIBLE else View.GONE
         menu.visibility = if (next == Page.MENU) View.VISIBLE else View.GONE
-        homeBar.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
+        homeBar.visibility = if (next == Page.HOME && !Era.modern) View.VISIBLE else View.GONE
         setup.visibility = if (next == Page.SETUP) View.VISIBLE else View.GONE
         val overTheMap = next == Page.MENU || next == Page.SETUP || next == Page.APPS || next == Page.AUDIO ||
             next == Page.DISPLAY || next == Page.INFO || next == Page.PHONE
@@ -556,19 +693,39 @@ class MapActivity : Activity() {
         info.showing(next == Page.INFO && started)
         apps.visibility = if (next == Page.APPS) View.VISIBLE else View.GONE
         audio.visibility = if (next == Page.AUDIO) View.VISIBLE else View.GONE
-        val noMap = overTheMap || (next == Page.HOME && homeLayout.navigation == null)
+        val noMap = overTheMap || (next == Page.HOME && homeLayout.navigation == null && !Era.modern)
         mapControls.visibility = if (noMap) View.INVISIBLE else View.VISIBLE
-        homeButton.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
+        homeButton.visibility = if (next == Page.MAP && !Era.modern) View.VISIBLE else View.GONE
         statusCluster.overMap = next == Page.MAP
         home.visibility = if (next == Page.HOME) View.VISIBLE else View.GONE
-        rail.visibility = if (noMap) View.GONE else View.VISIBLE
+        rail.visibility = if (noMap || Era.modern) View.GONE else View.VISIBLE
         // Setup may have switched the blur.
         rail.recolour()
-        (home as HomeView).recolour()
+        (home as? HomeView)?.recolour()
+        if (Era.modern) {
+            if (next != Page.HOME) (home as ModernHome).edit(false)
+            modernFrame?.visibility = if (next == Page.MAP) View.VISIBLE else View.GONE
+            modernPanel?.visibility = if (next == Page.MAP || next == Page.HOME) View.VISIBLE else View.GONE
+            modernRail?.select(
+                when (next) {
+                    Page.HOME -> 0
+                    Page.MAP -> 1
+                    Page.AUDIO -> 2
+                    Page.PHONE -> 3
+                    else -> 4
+                },
+            )
+            // The clock sits higher where there is no title bar.
+            val strip = statusCluster.parent as View
+            val tall = if (next == Page.HOME || next == Page.MAP) (metrics.u * ModernLayout.TOP).roundToInt() else metrics.barHeight
+            if (strip.layoutParams.height != tall) {
+                strip.layoutParams = strip.layoutParams.apply { height = tall }
+            }
+        }
         showBlur()
         if (overTheMap) {
             // From Home the map stays put. Otherwise the car shows, centred, behind the tiles.
-            if (next == Page.MENU && (from != Page.HOME || arriving?.isRunning == true)) showView()
+            if (next == Page.MENU && (Era.modern || from != Page.HOME || arriving?.isRunning == true)) showView()
         } else {
             layoutMapControls()
             showView(glide = mapOpens || mapCloses) // The car's place on the screen differs between the two map pages.
@@ -692,7 +849,7 @@ class MapActivity : Activity() {
             Page.INFO -> if (!info.stepBack()) showPage(Page.MENU)
             Page.PHONE -> if (!phone.stepBack()) showPage(Page.MENU)
             Page.MENU -> showPage(Page.HOME)
-            Page.HOME -> showPage(Page.MAP)
+            Page.HOME -> (home as? ModernHome)?.takeIf { it.editing }?.edit(false) ?: showPage(Page.MAP)
             // A home app has nowhere to go back to.
             Page.MAP -> if (!isHomeApp(this)) @Suppress("DEPRECATION") super.onBackPressed()
         }
@@ -830,6 +987,13 @@ class MapActivity : Activity() {
             onHome
         }
 
+        // Holding the map on Modern's Home starts moving the widgets, like holding any other.
+        map.addOnMapLongClickListener {
+            val view = home as? ModernHome
+            if (page == Page.HOME && view != null) view.edit(true)
+            view != null && page == Page.HOME
+        }
+
         // A drag already stops following; turning and zooming have to be told to.
         map.addOnRotateListener(object : MapLibreMap.OnRotateListener {
             override fun onRotateBegin(detector: RotateGestureDetector) = stopFollowing()
@@ -906,6 +1070,37 @@ class MapActivity : Activity() {
     }
 
     /** Recentres on the car, with the chosen view's rotation, tilt and usual zoom. */
+    /** The camera's padding, which puts the car where the map can be seen. */
+    private data class Padding(val left: Int, val top: Double, val right: Int, val bottom: Double)
+
+    private fun mapPadding(): Padding {
+        // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
+        val onHome = page == Page.HOME
+        val bar = if (onHome) metrics.barHeight else 0
+        val divider = homeLayout.split.divider(metrics.width)
+        // The button strip covers the map's left edge (and, at the screen's edge, so does any cutout).
+        val left = when {
+            !onHome -> 0
+            homeLayout.navigation == Slot.RIGHT_HALF -> divider + rail.stripWidth
+            homeLayout.navigation == Slot.LEFT_HALF -> rail.stripWidth + cutoutLeft
+            else -> 0
+        }
+        val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
+        val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
+        return Padding(left, bar + ahead, right, 0.0)
+    }
+
+    private fun modernMapPadding(): Padding {
+        // Over the map behind other pages, the car is simply centred.
+        if (page != Page.HOME && page != Page.MAP) return Padding(0, 0.0, 0, 0.0)
+        val place = modernMapPlace()
+        val panel = modernLayout().dock
+        val ahead = if (mode == ViewMode.FOLLOW_3D) (place.height() - panel) * AHEAD_SHARE else 0.0
+        return Padding(
+            place.left, place.top + ahead, areaWidth() - place.right, (areaHeight() - place.bottom + panel).toDouble(),
+        )
+    }
+
     private fun showView(glide: Boolean = false) {
         val component = location
         // Turning following off reports that the user moved the map, so this has to happen first.
@@ -920,20 +1115,7 @@ class MapActivity : Activity() {
         // Buildings stand up only in the tilted view; the flat ones show their footprints.
         val buildings = PropertyFactory.visibility(if (mode == ViewMode.FOLLOW_3D) Property.VISIBLE else Property.NONE)
         map.style?.layers?.filter { it.id.startsWith(BUILDINGS_3D) }?.forEach { it.setProperties(buildings) }
-        // The car is centred where the map shows, and in 3D sits low there to show more road ahead.
-        val onHome = page == Page.HOME
-        val bar = if (onHome) metrics.barHeight else 0
-        val divider = homeLayout.split.divider(metrics.width)
-        // The button strip covers the map's left edge (and, at the screen's edge, so does any cutout).
-        val left = when {
-            !onHome -> 0
-            homeLayout.navigation == Slot.RIGHT_HALF -> divider + rail.stripWidth
-            homeLayout.navigation == Slot.LEFT_HALF -> rail.stripWidth + cutoutLeft
-            else -> 0
-        }
-        val right = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
-        val ahead = if (mode == ViewMode.FOLLOW_3D && page != Page.MENU) (metrics.height - bar) * AHEAD_SHARE else 0.0
-        val top = bar + ahead
+        val (left, top, right, bottom) = if (Era.modern) modernMapPadding() else mapPadding()
         val startTop = shownTop
         // The car's place across the screen is set at once, on its own, so that it doesn't depend on the
         // animation getting that far.
@@ -942,7 +1124,7 @@ class MapActivity : Activity() {
         val startRight = if (glide) shownRight else right.toDouble()
         shownLeft = startLeft
         shownRight = startRight
-        map.moveCamera(CameraUpdateFactory.paddingTo(startLeft, startTop, startRight, 0.0))
+        map.moveCamera(CameraUpdateFactory.paddingTo(startLeft, startTop, startRight, bottom))
         // Animated here: following on its own jumps straight to the view when already centred on the car.
         // Each frame aims at where the car is by then, so that following takes over with nothing to adjust.
         val chosen = mode
@@ -957,7 +1139,7 @@ class MapActivity : Activity() {
                 .zoom(between(from.zoom, chosen.zoom))
                 .tilt(between(from.tilt, chosen.tilt))
                 .bearing((from.bearing + turn * part).mod(360.0))
-                .padding(between(startLeft, left.toDouble()), between(startTop, top), between(startRight, right.toDouble()), 0.0)
+                .padding(between(startLeft, left.toDouble()), between(startTop, top), between(startRight, right.toDouble()), bottom)
                 .target(
                     lastFix?.let {
                         LatLng(between(start.latitude, it.latitude), between(start.longitude, it.longitude))
@@ -1009,7 +1191,7 @@ class MapActivity : Activity() {
 
     /** Tells the blur which parts of the screen have the map behind something. */
     private fun showBlur(shown: Page = page) {
-        if (!General.blur(this) || (shown != Page.HOME && shown != Page.MAP)) return blur.show(null, null)
+        if (Era.modern || !General.blur(this) || (shown != Page.HOME && shown != Page.MAP)) return blur.show(null, null)
         val onHome = shown == Page.HOME
         val side = homeLayout.navigation
         val divider = homeLayout.split.divider(metrics.width)
@@ -1031,6 +1213,14 @@ class MapActivity : Activity() {
         val facing = if (mode == ViewMode.NORTH_2D) 0f else heading
         val compass = resources.getStringArray(R.array.compass)
         val direction = compass[(facing / 45f).roundToInt().mod(compass.size)]
+        modernPanel?.show(
+            when {
+                moved -> RailSymbol.Look.RECENTER
+                mode == ViewMode.NORTH_2D -> RailSymbol.Look.NORTH
+                mode == ViewMode.FOLLOW_3D -> RailSymbol.Look.TILTED
+                else -> RailSymbol.Look.FOLLOW
+            },
+        )
         when {
             moved -> rail.show(RailSymbol.Look.RECENTER, "")
             mode == ViewMode.NORTH_2D -> rail.show(RailSymbol.Look.NORTH, direction)
@@ -1053,6 +1243,7 @@ class MapActivity : Activity() {
     }
 
     private fun layoutMapControls() {
+        if (Era.modern) return layoutModernMap()
         val onHome = page == Page.HOME
         layoutRail(onHome)
         val divider = homeLayout.split.divider(metrics.width)
@@ -1063,6 +1254,21 @@ class MapActivity : Activity() {
             topMargin = top
             rightMargin = if (onHome && homeLayout.navigation == Slot.LEFT_HALF) metrics.width - divider else 0
         }
+    }
+
+    private fun layoutModernMap() {
+        if (page != Page.HOME && page != Page.MAP) return
+        val place = modernMapPlace()
+        val params = {
+            FrameLayout.LayoutParams(place.width(), place.height()).apply {
+                leftMargin = place.left
+                topMargin = place.top
+            }
+        }
+        modernPanel?.layoutParams = params()
+        // The labels and speed sign stay clear of the panel along the bottom.
+        mapControls.layoutParams = params().apply { height = place.height() - modernLayout().dock }
+        followModernHome()
     }
 
     // Android 9 calls all of these, so none can be left to the newer SDK's default versions.
@@ -1354,6 +1560,7 @@ class MapActivity : Activity() {
         super.onSaveInstanceState(outState)
         mapView.onSaveInstanceState(outState)
         outState.putBoolean(IN_SETUP, page == Page.SETUP)
+        outState.putBoolean(IN_THEME, page == Page.SETUP && setup.inTheme)
     }
 
     override fun onLowMemory() {
@@ -1375,6 +1582,7 @@ class MapActivity : Activity() {
         const val PREF_MODE = "view"
         const val FLASH_MILLIS = 2500L
         const val IN_SETUP = "in_setup"
+        const val IN_THEME = "in_theme"
         const val ZOOM_MILLIS = 250
         const val SLIDE_MILLIS = 250L // As pages turn.
         const val AHEAD_SHARE = 0.4
