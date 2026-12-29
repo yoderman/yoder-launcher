@@ -1,1 +1,1 @@
-With Yoder Volume installed, it now does the speed volume, using the setting picked under Audio > Sound.
+New: a Modern look, after Toyota's current system. Turn it on at Setup > General > Theme Setting > Era, and pick Current there to switch back.

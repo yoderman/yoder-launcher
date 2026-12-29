@@ -255,6 +255,9 @@ class AudioCard(
 
     /** A touch anywhere but on a button opens the page for what is playing. */
     @SuppressLint("ClickableViewAccessibility")
+    /** Whether a touch there is on one of the player's buttons, which has its own use for being held. */
+    fun onButton(x: Float, y: Float) = buttons.take(3).any { it.contains(x, y) }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

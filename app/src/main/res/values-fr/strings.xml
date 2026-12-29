@@ -379,4 +379,15 @@
     <string name="gps_no_accelerometer">Aucune mesure de l’accéléromètre</string>
     <string name="phone_not_connected">Le téléphone n’est pas connecté</string>
     <string name="phone_add_tile">Toucher pour ajouter\nun favori</string>
+    <string name="row_era">Époque</string>
+    <string name="value_current">Actuel</string>
+    <string name="value_modern">Moderne</string>
+    <string name="modern_search">Rechercher</string>
+    <string name="modern_work">Travail</string>
+    <string name="modern_tips">Astuces</string>
+    <string name="modern_customize">Personnaliser</string>
+    <string name="modern_done">Terminé</string>
+    <string name="modern_reorder">Maintenez et faites glisser un widget pour le déplacer</string>
+    <string name="modern_not_yet">Pas encore configuré</string>
+    <string name="modern_tip_list">Balayez à gauche ou à droite pour changer de page.\nMaintenez un widget pour le déplacer.\nTouchez l’horloge pour la luminosité et le mode jour ou nuit.</string>
 </resources>

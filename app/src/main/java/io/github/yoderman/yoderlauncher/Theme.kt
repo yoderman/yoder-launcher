@@ -31,8 +31,9 @@ class Palette(
     val glass: Int, // The map's button strip.
     val pill: Int, // The menu's Display button.
     val day: Boolean = false,
+    bar: Int? = null,
 ) {
-    val bar = if (day) Color.WHITE else Color.BLACK
+    val bar = bar ?: if (day) Color.WHITE else Color.BLACK
     val barInk = if (day) rgb(0x2B2D33) else rgb(0xF4F4F6)
     val icon = if (day) accent else Color.WHITE
     val onSelected = if (day) Color.WHITE else ink // On the chosen category.
@@ -73,7 +74,28 @@ private fun dayPalette(accent: Int, list: Int) = Palette(
 )
 
 /** The colours to build views with: the chosen theme's, by night or by day. */
-val palette get() = if (Theme.dayMode) Theme.current.day else Theme.current.night
+val palette get() = skin.colors(Theme.dayMode) ?: if (Theme.dayMode) Theme.current.day else Theme.current.night
+
+/** The Modern era's colours. It has no colour themes: just night and day. */
+val MODERN_NIGHT by lazy {
+    Palette(
+        title = rgb(0xFFFFFF), ink = rgb(0xFFFFFF), accent = rgb(0x2F6BFF), lit = rgb(0x6B98FF),
+        panelTop = rgb(0x0D1026), panelBottom = rgb(0x0D1026), list = rgb(0x262C55), selected = rgb(0x2F6BFF),
+        line = rgb(0xAAB1DD), cardTop = rgb(0x232950), cardMiddle = rgb(0x232950), cardBottom = rgb(0x232950),
+        glow = Color.TRANSPARENT, dot = rgb(0x2F6BFF), border = rgb(0x333A66), hint = rgb(0xAAB1DD),
+        popup = rgb(0x232950), glass = rgb(0x262C55), pill = rgb(0x2F3666), bar = rgb(0x0D1026),
+    )
+}
+
+val MODERN_DAY by lazy {
+    Palette(
+        title = rgb(0x1F2334), ink = rgb(0x1F2334), accent = rgb(0x2F6BFF), lit = rgb(0x2F6BFF),
+        panelTop = rgb(0xE9EBF3), panelBottom = rgb(0xE9EBF3), list = Color.WHITE, selected = rgb(0x2F6BFF),
+        line = rgb(0x6A7088), cardTop = Color.WHITE, cardMiddle = Color.WHITE, cardBottom = Color.WHITE,
+        glow = Color.TRANSPARENT, dot = rgb(0x2F6BFF), border = rgb(0xD5D9E6), hint = rgb(0x6A7088),
+        popup = Color.WHITE, glass = Color.WHITE, pill = Color.WHITE, day = true, bar = rgb(0xE9EBF3),
+    )
+}
 
 /**
  * The launcher's colour themes and the day mode, chosen in Setup. The map looks the same in all of
@@ -180,6 +202,7 @@ enum class Theme(
             texture = preferences(context).getBoolean(TEXTURE, true)
             gradient = preferences(context).getBoolean(GRADIENT, true)
             dayMode = preferences(context).getBoolean(DAY, false)
+            Era.load(context)
             auto = preferences(context).getBoolean(AUTO, false)
         }
 

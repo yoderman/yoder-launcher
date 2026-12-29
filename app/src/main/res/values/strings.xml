@@ -408,4 +408,15 @@
     <string name="phone_not_connected">The phone is not connected</string>
     <string name="phone_add_tile">Tap to add\na favorite</string>
     <string name="phone_android_auto" translatable="false">Android Auto</string>
+    <string name="row_era">Era</string>
+    <string name="value_current">Current</string>
+    <string name="value_modern">Modern</string>
+    <string name="modern_search">Search</string>
+    <string name="modern_work">Work</string>
+    <string name="modern_tips">Tips</string>
+    <string name="modern_customize">Customize</string>
+    <string name="modern_done">Done</string>
+    <string name="modern_reorder">Press and drag a widget to reorder</string>
+    <string name="modern_not_yet">Not set up yet</string>
+    <string name="modern_tip_list">Swipe left or right to change pages.\nPress and hold a widget to reorder.\nTap the clock for brightness and day or night.</string>
 </resources>
