@@ -40,7 +40,16 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private val metrics = ScreenMetrics(context)
     private val u = metrics.u
     private val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val bar = skin.titleBar(context, R.string.audio_source_title, leave)
+    // In Modern the radio's title is its source button.
+    private val bar = skin.titleBar(context, R.string.audio_source_title) {
+        if (Era.modern && screen == Screen.PRESETS) {
+            returnTo = screen
+            show(Screen.SOURCE)
+        } else {
+            leave()
+        }
+    }
+    private val modernHolder = FrameLayout(context) // Modern's own radio screen, in place of the two panes.
     private val split = SplitView(context, emptyList(), onSelect = {}, onBack = { if (!stepBack()) leave() })
     private var screen = Screen.SOURCE
     private var returnTo: Screen? = null // From the sources.
@@ -75,6 +84,8 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
         isClickable = true // Touches must not fall through to the map.
         addView(bar, LayoutParams(MATCH_PARENT, metrics.barHeight))
         addView(split, LayoutParams(MATCH_PARENT, 0, 1f))
+        modernHolder.visibility = GONE
+        addView(modernHolder, LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     override fun onAttachedToWindow() {
@@ -145,6 +156,11 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
             else -> R.string.radio_title
         })
         split.edgeShown = !playing // What is playing takes the whole width.
+        val modernRadio = Era.modern && next == Screen.PRESETS
+        split.visibility = if (modernRadio) GONE else VISIBLE
+        modernHolder.visibility = if (modernRadio) VISIBLE else GONE
+        modernHolder.removeAllViews()
+        if (modernRadio) return showModernRadio()
         showCategories(next)
         when (next) {
             Screen.SOURCE -> showSources()
@@ -257,6 +273,27 @@ class AudioView(context: Context, private val leave: () -> Unit) : LinearLayout(
     private fun saved(key: String): Radio.Station? {
         val (band, khz) = preferences.getString(key, null)?.split(':') ?: return null
         return Radio.Station(band.toIntOrNull() ?: return null, khz.toIntOrNull() ?: return null)
+    }
+
+    private fun showModernRadio() {
+        val band = context.getString(if (am) R.string.source_am else R.string.source_fm)
+        bar.setTitle("$band  ›")
+        val view = ModernRadioView(
+            context,
+            am,
+            presets = { List(PRESET_PAGES * PRESETS_PER_PAGE) { saved(presetKey(am, it)) } },
+            save = { index, station ->
+                preferences.edit().apply {
+                    if (station == null) remove(presetKey(am, index))
+                    else putString(presetKey(am, index), "${station.band}:${station.khz}")
+                }.apply()
+            },
+            browse = { show(Screen.STATIONS) },
+            sound = { show(Screen.SOUND) },
+        )
+        modernHolder.addView(view)
+        update = view::fill
+        view.fill()
     }
 
     // The presets.

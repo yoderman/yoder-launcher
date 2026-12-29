@@ -120,3 +120,36 @@ class ModernMapPanel(context: Context, u: Float, onView: () -> Unit, notYet: () 
         symbol.look = look
     }
 }
+
+/** Modern has no black title bar: the page's name is a button at the top left, level with the clock. */
+@SuppressLint("ViewConstructor") // Only ever built in code.
+class ModernBar(context: Context, title: Int, onTitle: () -> Unit) : PageBar(context) {
+    private val u = ScreenMetrics(context).u
+    private val label = AppText(context, medium = true)
+
+    override fun setTitle(title: Int) = label.setText(title)
+
+    override fun setTitle(title: CharSequence) {
+        label.text = title
+    }
+
+    init {
+        label.apply {
+            setText(title)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * 4.6f)
+            setTextColor(palette.ink)
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setSingleLine()
+            minWidth = (u * 24).roundToInt()
+            val side = (u * 3.5f).roundToInt()
+            setPadding(side, 0, side, 0)
+            background = ModernSkin.rounded(palette.glass, u * ModernLayout.RADIUS)
+            isClickable = true
+            setOnClickListener { onTitle() }
+        }
+        addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, (u * 8).roundToInt(), Gravity.START).apply {
+            topMargin = (u * ModernLayout.MARGIN).roundToInt()
+        })
+    }
+}

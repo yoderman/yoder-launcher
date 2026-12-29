@@ -715,12 +715,6 @@ class MapActivity : Activity() {
                     else -> 4
                 },
             )
-            // The clock sits higher where there is no title bar.
-            val strip = statusCluster.parent as View
-            val tall = if (next == Page.HOME || next == Page.MAP) (metrics.u * ModernLayout.TOP).roundToInt() else metrics.barHeight
-            if (strip.layoutParams.height != tall) {
-                strip.layoutParams = strip.layoutParams.apply { height = tall }
-            }
         }
         showBlur()
         if (overTheMap) {

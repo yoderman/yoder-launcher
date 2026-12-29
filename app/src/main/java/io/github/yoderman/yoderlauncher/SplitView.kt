@@ -48,8 +48,14 @@ class SplitView(
         background = palette.panel()
         isClickable = true // Touches must not fall through to the map.
 
+        // Modern's two panes are rounded cards, clear of the edges and of each other.
+        if (Era.modern) {
+            val margin = (u * ModernLayout.MARGIN).roundToInt()
+            setPadding(0, 0, margin, margin)
+            setWillNotDraw(false)
+        }
         list = CategoryList(context, categories, onSelect)
-        addView(list, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
+        addView(list, listParams())
         column = ScrollColumn(context, scroll, u, list.rowHeight)
 
         scroll.isFillViewport = true // Lets a short page pin its buttons to the bottom.
@@ -70,9 +76,24 @@ class SplitView(
     fun categories(categories: List<Category>, onSelect: (Int) -> Unit) {
         removeView(list)
         list = CategoryList(context, categories, onSelect)
-        addView(list, 0, LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT))
+        addView(list, 0, listParams())
         // What is added after the screen was laid out has to be told where the camera cutout is.
         list.requestApplyInsets()
+    }
+
+    private fun listParams() = LayoutParams((metrics.width * 0.3f).roundToInt(), MATCH_PARENT).apply {
+        if (Era.modern) marginEnd = (u * ModernLayout.MARGIN).roundToInt()
+    }
+
+    private val card = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    // Modern only: the card under the content and the column beside it.
+    override fun onDraw(canvas: Canvas) {
+        if (!Era.modern) return
+        card.color = palette.cardMiddle
+        val right = if (edge.visibility == VISIBLE) edge.right else panel.right
+        val radius = u * ModernLayout.RADIUS
+        canvas.drawRoundRect(panel.left.toFloat(), 0f, right.toFloat(), panel.bottom.toFloat(), radius, radius, card)
     }
 
     /** False for a page that takes the column down the right edge as well. */

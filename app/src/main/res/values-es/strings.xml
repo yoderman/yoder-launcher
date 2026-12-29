@@ -390,4 +390,10 @@
     <string name="modern_reorder">Mantén pulsado y arrastra un widget para moverlo</string>
     <string name="modern_not_yet">Aún no configurado</string>
     <string name="modern_tip_list">Desliza a la izquierda o a la derecha para cambiar de página.\nMantén pulsado un widget para moverlo.\nToca el reloj para el brillo y el modo día o noche.</string>
+    <string name="modern_browse">Explorar</string>
+    <string name="modern_seek_back">« Buscar</string>
+    <string name="modern_seek_on">Buscar »</string>
+    <string name="modern_scan">Escanear</string>
+    <string name="modern_stop">Parar</string>
+    <string name="modern_favorite_hint">Toca el corazón para añadir la emisora que suena.</string>
 </resources>

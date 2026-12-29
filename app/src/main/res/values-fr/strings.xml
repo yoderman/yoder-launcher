@@ -390,4 +390,10 @@
     <string name="modern_reorder">Maintenez et faites glisser un widget pour le déplacer</string>
     <string name="modern_not_yet">Pas encore configuré</string>
     <string name="modern_tip_list">Balayez à gauche ou à droite pour changer de page.\nMaintenez un widget pour le déplacer.\nTouchez l’horloge pour la luminosité et le mode jour ou nuit.</string>
+    <string name="modern_browse">Parcourir</string>
+    <string name="modern_seek_back">« Rech.</string>
+    <string name="modern_seek_on">Rech. »</string>
+    <string name="modern_scan">Balayer</string>
+    <string name="modern_stop">Arrêter</string>
+    <string name="modern_favorite_hint">Touchez le cœur pour ajouter la station en cours.</string>
 </resources>
