@@ -165,7 +165,8 @@ object VehicleLink {
         // A first question makes the adapter find the protocol, so that it can name it.
         val supported = short(ask(line, "0100"))
         val protocol = short(ask(line, "ATDPN")).lastOrNull() ?: '0'
-        val questions = Obd.scan(protocol)
+        val kLine = protocol in "345" // The ordinary requests were tried there, and none answered.
+        val questions = if (kLine) emptyList() else Obd.scan(protocol)
         val found = mutableListOf(
             "Protocol $protocol: ${short(ask(line, "ATDP"))}",
             "0100: $supported",
@@ -174,6 +175,50 @@ object VehicleLink {
         // Replies that aren't answers are counted by what they said, with the first request that got each.
         val others = LinkedHashMap<String, Pair<Int, String>>()
         fun tally() = others.map { (reply, seen) -> "$reply x${seen.first} (first ${seen.second})" }
+        fun count(key: String, command: String) {
+            others[key] = (others[key]?.let { it.first + 1 to it.second }) ?: (1 to command)
+        }
+        if (kLine) {
+            val total = Obd.toyota.size * Obd.mode21.size
+            var done = 0
+            var answered = 0
+            for (connection in Obd.toyota) {
+                if (!scan.running || Thread.currentThread().isInterrupted) return
+                reset(line)
+                Thread.sleep(SETTLE_MILLIS) // The car has to let go of the last connection first.
+                val told = connection.setup.map { it to short(ask(line, it)) }.filter { "OK" !in it.second }
+                told.forEach { found.add("${connection.name}: ${it.first} said ${it.second}") }
+                // The first request is what makes the adapter connect, which can take a while.
+                val opened = short(ask(line, "0100", CONNECT_MILLIS))
+                found.add("${connection.name} connect: $opened; protocol ${short(ask(line, "ATDPN"))}")
+                publishScan(Scan(true, done, total, found + tally()))
+                var failures = 0
+                val before = answered
+                if ("ERROR" !in opened && "UNABLE" !in opened) {
+                    for (command in Obd.mode21) {
+                        if (!scan.running || Thread.currentThread().isInterrupted) return
+                        val reply = ask(line, command, CONNECT_MILLIS)
+                        if (Obd.data(reply, command) != null) {
+                            found.add("${connection.name} $command: ${short(reply)}")
+                            answered++
+                        } else {
+                            count("${connection.name}: ${short(reply).ifEmpty { "(nothing)" }}", command)
+                        }
+                        done++
+                        publishScan(Scan(true, done, total, found + tally()))
+                        // A connection that has dropped isn't worth asking everything.
+                        failures = if ("ERROR" in reply || "UNABLE" in reply) failures + 1 else 0
+                        if (failures == 3) break
+                    }
+                }
+                if (answered > before) break // This is the way in, so the others aren't needed.
+                done = (Obd.toyota.indexOf(connection) + 1) * Obd.mode21.size
+            }
+            val seconds = (System.currentTimeMillis() - began) / 1000
+            val end = "Finished in $seconds s. $answered answered."
+            publishScan(Scan(false, done, total, found + tally() + end))
+            return
+        }
         var header = ""
         var refused = false
         var answered = 0
@@ -192,7 +237,7 @@ object VehicleLink {
                     answered++
                 } else {
                     val key = "$header: ${short(reply).ifEmpty { "(nothing)" }}"
-                    others[key] = (others[key]?.let { it.first + 1 to it.second }) ?: (1 to question.command)
+                    count(key, question.command)
                 }
             }
             publishScan(Scan(true, index + 1, questions.size, found + tally()))
@@ -248,13 +293,13 @@ object VehicleLink {
     }
 
     /** Sends a command and reads up to the prompt that ends every answer. */
-    private fun ask(line: BluetoothSocket, command: String): String {
+    private fun ask(line: BluetoothSocket, command: String, millis: Long = ANSWER_MILLIS): String {
         val answer = StringBuilder()
         line.outputStream.write("$command\r".toByteArray())
         line.outputStream.flush()
         // Reading blocks for ever on a silent line, so closing it is what gives up.
         val giveUp = Runnable { close(line) }
-        main.postDelayed(giveUp, ANSWER_MILLIS)
+        main.postDelayed(giveUp, millis)
         try {
             while (true) {
                 val next = line.inputStream.read()
@@ -293,6 +338,8 @@ object VehicleLink {
     private const val CHECK_MILLIS = 10_000L
     private const val RETRY_MILLIS = 20_000L
     private const val ANSWER_MILLIS = 12_000L // The first question waits for the adapter to find the protocol.
+    private const val CONNECT_MILLIS = 30_000L
+    private const val SETTLE_MILLIS = 5_000L
     private const val PAUSE_MILLIS = 50L
     private const val IDLE_MILLIS = 250L
 }
