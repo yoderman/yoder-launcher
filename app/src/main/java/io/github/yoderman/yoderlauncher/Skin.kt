@@ -62,6 +62,10 @@ object ModernSkin : Skin() {
 
     override fun edges(u: Float) = Rect((u * 14).roundToInt(), 0, 0, 0)
 
+    override fun barHeight(u: Float) = (u * ModernLayout.TOP).roundToInt()
+
+    override fun titleBar(context: Context, title: Int, onTitle: () -> Unit): PageBar = ModernBar(context, title, onTitle)
+
     override fun card(u: Float): Drawable = rounded(palette.cardMiddle, u * ModernLayout.RADIUS)
 
     override fun button(fill: Int, edge: Int): GradientDrawable = rounded(fill, corner(2.7f))

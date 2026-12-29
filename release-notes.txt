@@ -1,1 +1,1 @@
-New: a Modern look, after Toyota's current system. Turn it on at Setup > General > Theme Setting > Era, and pick Current there to switch back.
+Modern look: the pages now follow Toyota's current screens, with rounded panels, no black title bar, and a new radio screen.

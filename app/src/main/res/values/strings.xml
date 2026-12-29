@@ -419,4 +419,10 @@
     <string name="modern_reorder">Press and drag a widget to reorder</string>
     <string name="modern_not_yet">Not set up yet</string>
     <string name="modern_tip_list">Swipe left or right to change pages.\nPress and hold a widget to reorder.\nTap the clock for brightness and day or night.</string>
+    <string name="modern_browse">Browse</string>
+    <string name="modern_seek_back">« Seek</string>
+    <string name="modern_seek_on">Seek »</string>
+    <string name="modern_scan">Scan</string>
+    <string name="modern_stop">Stop</string>
+    <string name="modern_favorite_hint">Touch the heart to add the station that is on.</string>
 </resources>
