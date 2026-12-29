@@ -71,6 +71,21 @@ object Obd {
         }
     }
 
+    /** Another way of connecting to a K-line car: what the adapter is told before the first request. */
+    class Connection(val name: String, val setup: List<String>)
+
+    /**
+     * Some older Toyotas give their own data only over a connection made to the engine computer at
+     * address 13, not over the ordinary OBD one. These are the settings owners of non-US cars report:
+     * https://github.com/revampstudio/estima-eva-dash (firmware/logic/elm327.c)
+     */
+    val toyota = listOf("96" to "8113F1", "96" to "8213F1", "10" to "8013F1").map { (baud, header) ->
+        Connection(header, listOf("ATIB$baud", "ATIIA13", "ATSH$header", "ATSPA4", "ATSW00"))
+    }
+
+    /** Every request of Toyota's mode 21, the reported ones first. All of them only read. */
+    val mode21 = (listOf("21D9", "2182") + (0..255).map { "21%02X".format(Locale.US, it) }).distinct()
+
     /** Miles per US gallon from road speed and the air going into a petrol engine, which is an estimate. */
     fun mpg(kph: Int, gramsOfAirPerSecond: Double): Double? {
         if (gramsOfAirPerSecond <= 0) return null

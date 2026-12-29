@@ -1,1 +1,1 @@
-Modern look: tap the clock for quick controls, a Tune keypad on the radio, and GPS and Clock widgets on Home.
+On older cars (K-line), the trans temp scan now connects to the engine computer the way some Toyotas need, and asks every mode 21 request. Run it parked with the engine running.
