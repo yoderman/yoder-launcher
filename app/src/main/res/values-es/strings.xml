@@ -396,4 +396,9 @@
     <string name="modern_scan">Escanear</string>
     <string name="modern_stop">Parar</string>
     <string name="modern_favorite_hint">Toca el corazón para añadir la emisora que suena.</string>
+    <string name="modern_tune">Sintonizar</string>
+    <string name="quick_devices">Mis dispositivos</string>
+    <string name="quick_bt_on">Bluetooth activado</string>
+    <string name="quick_bt_off">Bluetooth desactivado</string>
+    <string name="quick_mute">Silencio</string>
 </resources>

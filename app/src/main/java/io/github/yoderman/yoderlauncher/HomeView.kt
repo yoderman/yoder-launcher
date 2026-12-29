@@ -225,18 +225,19 @@ class HomeView(context: Context, layout: HomeLayout, private val actions: HomeAc
         Widget.WEATHER -> WeatherCard(context, u, actions::position, actions::openWeather)
         Widget.PHONE -> PhoneCard(context, u, actions::openPhone, actions::message)
         Widget.GPS -> GpsCard(context, u, actions::message)
-        Widget.CLOCK -> clock(narrow)
+        Widget.CLOCK -> clockCard(context, u, narrow)
     }
+}
 
-    private fun clock(narrow: Boolean) = FrameLayout(context).apply {
-        background = skin.card(u)
-        val time = TextClock(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
-            setTextColor(palette.ink)
-            includeFontPadding = false
-            typeface = resources.getFont(R.font.yoder_sans_regular)
-            General.apply(this, "h:mm a", "H:mm")
-        }
-        addView(time, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+/** The Home clock widget: the time on a card. */
+fun clockCard(context: Context, u: Float, narrow: Boolean) = FrameLayout(context).apply {
+    background = skin.card(u)
+    val time = TextClock(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, u * if (narrow) 9 else 12)
+        setTextColor(palette.ink)
+        includeFontPadding = false
+        typeface = resources.getFont(R.font.yoder_sans_regular)
+        General.apply(this, "h:mm a", "H:mm")
     }
+    addView(time, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
 }

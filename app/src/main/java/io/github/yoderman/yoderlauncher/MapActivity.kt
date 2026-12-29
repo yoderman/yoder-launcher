@@ -19,6 +19,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.location.OnNmeaMessageListener
 import android.net.ConnectivityManager
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -100,6 +102,7 @@ class MapActivity : Activity() {
     private var modernRail: ModernRail? = null
     private var modernPanel: ModernMapPanel? = null
     private var modernFrame: ModernMapFrame? = null
+    private var quick: View? = null // Modern's quick controls, while they are open.
     private var modernPage = 0 // Of Home, kept while the screen's views are rebuilt.
     private lateinit var wrapper: FrameLayout
     private var cutoutLeft = 0
@@ -286,10 +289,7 @@ class MapActivity : Activity() {
             }
         }
         if (Era.modern) {
-            statusCluster.setOnClickListener {
-                displayPage.open()
-                showPage(Page.DISPLAY)
-            }
+            statusCluster.setOnClickListener { showQuick() }
         }
         // Changing the language builds the screen again, from Setup.
         if (savedInstanceState?.getBoolean(IN_SETUP) == true) {
@@ -360,11 +360,63 @@ class MapActivity : Activity() {
         HomeView(this, homeLayout, homeActions)
     }.apply { visibility = View.GONE }
 
+    private fun showQuick() {
+        closeQuick()
+        quick = QuickControls(this, quickActions)
+        root.addView(quick, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun closeQuick() {
+        root.removeView(quick ?: return)
+        quick = null
+    }
+
+    private val quickActions = object : QuickActions {
+        override fun devices() {
+            closeQuick()
+            setup.openBluetooth()
+            showPage(Page.SETUP)
+        }
+
+        override fun theme(choice: Int) {
+            val auto = choice == 0
+            // Choosing Auto again must not put back a brightness set by hand since.
+            if (auto != Theme.auto) Theme.chooseAuto(this@MapActivity, auto)
+            if (auto) {
+                DayNight.isNight(this@MapActivity)?.let { Theme.follow(this@MapActivity, it) }
+            } else {
+                Theme.chooseDay(this@MapActivity, choice == 2)
+            }
+            // Not while the key is still handling its tap: it is about to be replaced.
+            mapView.post {
+                retheme()
+                showQuick()
+            }
+        }
+
+        override fun brightness(level: Int): Boolean {
+            if (!Brightness.set(this@MapActivity, level)) {
+                closeQuick()
+                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            return true
+        }
+
+        override fun screenOff() {
+            closeQuick()
+            this@MapActivity.screenOff()
+        }
+
+        override fun close() = closeQuick()
+    }
+
     private fun modernWidget(widget: Widget): View = when (widget) {
         Widget.AUDIO -> AudioCard(this, metrics.u, homeActions::openPermissions, homeActions::openPlaying)
         Widget.WEATHER -> WeatherCard(this, metrics.u, homeActions::position, homeActions::openWeather)
         Widget.PHONE -> PhoneCard(this, metrics.u, homeActions::openPhone, homeActions::message)
-        else -> error("Not on Modern's Home")
+        Widget.GPS -> GpsCard(this, metrics.u, homeActions::message)
+        Widget.CLOCK -> clockCard(this, metrics.u, narrow = true)
+        Widget.NAVIGATION -> error("The map is not a card")
     }
 
     private fun showTips() {
@@ -670,6 +722,7 @@ class MapActivity : Activity() {
     }
 
     private fun showPage(next: Page) {
+        closeQuick()
         slide?.end()
         val from = page
         // Nothing moves before the screen is first laid out.
@@ -835,6 +888,7 @@ class MapActivity : Activity() {
     @Deprecated("The replacement needs Android 13.")
     override fun onBackPressed() {
         if (blackout != null) return screenOn()
+        if (quick != null) return closeQuick()
         when (page) {
             Page.DISPLAY -> if (!displayPage.stepBack()) showPage(Page.MENU)
             Page.SETUP -> setup.back()

@@ -285,8 +285,10 @@ class ModernHome(
         dragged = null
         if (editing) return
         val widget = widgetAt(downX, downY) ?: return
-        // The player's buttons seek when held.
         val card = cards[widget]
+        // A card that does something of its own when held (GPS sets level) keeps that.
+        if (card?.isLongClickable == true) return
+        // The player's buttons seek when held.
         val at = seen(widget)
         if (card is AudioCard && card.onButton(downX - at.left, downY - at.top)) return
         postDelayed(hold, (ViewConfiguration.getLongPressTimeout() + HOLD_EXTRA).toLong())
@@ -397,12 +399,16 @@ class ModernHome(
         const val SLIDE = 250L
         const val HOLD_EXTRA = 250 // So that a slow tap isn't taken for a hold.
 
-        val DEFAULT = listOf(Widget.NAVIGATION, Widget.AUDIO, Widget.WEATHER, Widget.PHONE)
+        val DEFAULT = listOf(
+            Widget.NAVIGATION, Widget.AUDIO, Widget.WEATHER, Widget.PHONE, Widget.GPS, Widget.CLOCK,
+        )
 
         fun load(context: Context): List<Widget> {
             val saved = context.getSharedPreferences("home_modern", Context.MODE_PRIVATE).getString("order", null)
             val order = saved?.split(',')?.mapNotNull { name -> Widget.entries.firstOrNull { it.name == name } }
-            return order?.takeIf { it.size == DEFAULT.size && it.containsAll(DEFAULT) } ?: DEFAULT
+            // Widgets added since the order was saved go on the end.
+            val kept = order?.distinct().orEmpty()
+            return kept + (DEFAULT - kept.toSet())
         }
 
         fun save(context: Context, order: List<Widget>) =

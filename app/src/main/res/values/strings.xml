@@ -425,4 +425,9 @@
     <string name="modern_scan">Scan</string>
     <string name="modern_stop">Stop</string>
     <string name="modern_favorite_hint">Touch the heart to add the station that is on.</string>
+    <string name="modern_tune">Tune</string>
+    <string name="quick_devices">My devices</string>
+    <string name="quick_bt_on">Bluetooth is on</string>
+    <string name="quick_bt_off">Bluetooth is off</string>
+    <string name="quick_mute">Mute</string>
 </resources>
